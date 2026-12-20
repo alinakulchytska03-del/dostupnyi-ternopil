@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Доступний Тернопіль</title>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap">
+<style>
+/* VOICE: a calm field instrument for a city pilot, confident like a transit app
+   IDEA: Waze for the pavement: a night map of central Ternopil where every barrier glows in signal colours
+   PICTURE: the map itself, full bleed, with barrier dots and the accessible route drawn in light
+   COLOUR and TYPE: asphalt night #0e1214, panel #161b1f, route blue, barrier yellow/orange/red; Unbounded title + Onest
+   LAYOUT: floating left panel on desktop, bottom sheet on phones; map always the main picture */
+:root{color-scheme:dark;--bg:#0e1214;--panel:#161b1f;--panel2:#1d2328;--line:#2a3238;--ink:#eef1f2;--mut:#93a0a7;--route:#4b9bff;--g:#3fc480;--y:#ffd23f;--o:#ff8a2a;--r:#ff4f4f;--acc:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 Onest,system-ui,sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#map{position:fixed;inset:0;touch-action:none;display:block;width:100%;height:100%;cursor:grab}
+#map.pick{cursor:crosshair}
+.zoom{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:grid;gap:6px;z-index:3}
+.zoom button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(22,27,31,.92);font-size:20px;line-height:1;backdrop-filter:blur(6px)}
+.attr{position:fixed;right:10px;bottom:6px;font-size:11px;color:var(--mut);z-index:2;background:rgba(14,18,20,.7);padding:2px 6px;border-radius:6px}
+.hintbar{position:fixed;left:calc(50% + 200px);top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:3;background:rgba(22,27,31,.95);border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:14px;max-width:calc(100vw - 140px);text-align:center}
+.hintbar[hidden]{display:none}
+</style>
+<canvas id="map" aria-label="Карта центру Тернополя з точками бар'єрів і маршрутом. Усе, що є на карті, продубльовано текстом у панелі."></canvas>
+<div class="zoom"><button id="zin" aria-label="Наблизити">+</button><button id="zout" aria-label="Віддалити">−</button><button id="zhome" aria-label="Показати весь центр" style="font-size:15px">⌂</button><button id="zloc" aria-label="Показати, де я" style="font-size:17px">📍</button></div>
+<div class="hintbar" id="hint" role="status" hidden></div>
+<div class="attr">© учасники OpenStreetMap</div>
+
+<style>
+.panel{position:fixed;z-index:4;left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:388px;background:var(--panel);border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}
+.ph{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;flex:none}
+.brand h1{font:700 19px/1.1 Unbounded,Onest,sans-serif;margin:0;letter-spacing:.01em}
+.brand p{margin:2px 0 0;color:var(--mut);font-size:13px}
+.sheetbtn{display:none}
+.body{overflow-y:auto;padding:14px 18px 28px;flex:1}
+.lbl{font-size:12px;color:var(--mut);margin:14px 0 6px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--ink);color:#0e1214;border-color:var(--ink);font-weight:600}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;margin-top:12px}
+.seg button{min-height:42px;border:0;border-radius:10px;background:transparent;font-weight:600;color:var(--mut)}
+.seg button[aria-pressed=true]{background:#2a333a;color:var(--ink)}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.ab{display:grid;gap:8px}
+.abrow{display:flex;align-items:center;gap:10px;min-height:40px;text-align:left;width:100%;padding:6px 10px;border-radius:10px;background:#141a1e;border:1px solid var(--line);font-size:14px}
+.pin{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none;color:#0e1214}
+.pa{background:var(--route)}.pb{background:var(--acc)}
+.abrow span.t{flex:1;color:var(--mut)}
+.abrow.set span.t{color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:#232a30;font-weight:600;font-size:14px}
+.btn.pri{background:var(--acc);color:#14181b;border-color:var(--acc)}
+.btn:disabled{opacity:.45;cursor:default}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:4px}
+.big b{font:700 34px/1 Unbounded,Onest,sans-serif}
+.big small{color:var(--mut);font-size:14px}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tag{font-size:12px;padding:3px 9px;border-radius:999px;background:#2a333a;white-space:nowrap}
+.tag.y{background:rgba(255,210,63,.16);color:var(--y)}.tag.o{background:rgba(255,138,42,.16);color:var(--o)}.tag.r{background:rgba(255,79,79,.16);color:var(--r)}.tag.g{background:rgba(63,196,128,.16);color:var(--g)}
+ol.dir{list-style:none;padding:0;margin:10px 0 0;counter-reset:d}
+ol.dir li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:start}
+ol.dir li .ic{width:26px;height:26px;border-radius:8px;background:#2a333a;display:grid;place-items:center;font-size:14px}
+ol.dir li.warn .ic{background:rgba(255,138,42,.2);color:var(--o)}
+ol.dir li.stop .ic{background:rgba(255,79,79,.2);color:var(--r)}
+ol.dir li .m{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+<aside class="panel" id="panel" aria-label="Панель керування">
+  <div class="ph">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1f262b"/><path d="M8 29 Q16 20 20 22 T32 11" fill="none" stroke="#4b9bff" stroke-width="3.2" stroke-linecap="round"/><circle cx="13" cy="25" r="3.4" fill="#3fc480"/><circle cx="22" cy="21.5" r="3.4" fill="#ffd23f"/><circle cx="29" cy="14" r="3.4" fill="#ff4f4f"/></svg>
+      <div style="flex:1"><h1>Доступний Тернопіль</h1><p>Карта бар'єрів і доступні маршрути · пілот, центр</p></div>
+      <button class="btn sheetbtn" id="sheetBtn" aria-expanded="false" aria-controls="panelBody">Більше</button>
+    </div>
+  </div>
+  <div class="body" id="panelBody">
+    <div class="onb" id="onb">
+      <b>Як користуватися</b>
+      <ol><li>Обери, для кого маршрут: крісло, візок, порушення зору…</li><li>Торкнись карти двічі: звідки й куди. Маршрут оминатиме бар'єри.</li><li>Бачиш проблему? «+ Бар'єр» → торкнись місця → фото й одне запитання. Колір система визначить сама.</li></ol>
+      <div class="row"><button class="btn pri" id="demoBtn">▶ Показати демо</button><button class="btn" id="onbClose">Зрозуміло</button></div>
+    </div>
+    <div class="lbl" id="profLbl">Для кого прокладаємо маршрут</div>
+    <div class="chips" role="group" aria-labelledby="profLbl" id="profiles"></div>
+    <div class="seg" role="group" aria-label="Режим роботи з картою">
+      <button id="mRoute" aria-pressed="true">Маршрут А → Б</button>
+      <button id="mAdd" aria-pressed="false">+ Бар'єр</button>
+    </div>
+    <div id="routeCard" class="card">
+      <div class="ab">
+        <button class="abrow" id="rowA"><span class="pin pa">А</span><span class="t" id="tA">Торкнись карти, щоб обрати старт</span></button>
+        <button class="abrow" id="rowB"><span class="pin pb">Б</span><span class="t" id="tB">Потім обери, куди йдеш</span></button>
+      </div>
+      <div class="row"><button class="btn" id="useMe">📍 А = де я</button><button class="btn" id="swap" disabled>⇅ Поміняти</button><button class="btn" id="clear" disabled>Скинути</button></div>
+      <div class="row"><button class="btn" id="guideBtn" aria-pressed="false">🔊 Супровід у дорозі</button></div>
+      <p class="note">Супровід голосом попереджає, коли ти за 30 м від бар'єру. Тримай сторінку відкритою.</p>
+      <div id="result" hidden></div>
+    </div>
+    <div id="addCard" class="card" hidden></div>
+  </div>
+</aside>
+
+<style>
+.legend{display:grid;gap:6px;font-size:13.5px}
+.legend div{display:flex;gap:10px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 2px #0e1214,0 0 0 3px rgba(255,255,255,.25)}
+.d-g{background:var(--g)}.d-y{background:var(--y)}.d-o{background:var(--o)}.d-r{background:var(--r)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center}
+.stats div{background:#141a1e;border:1px solid var(--line);border-radius:12px;padding:8px 2px}
+.stats b{display:block;font:700 20px/1.1 Unbounded,Onest,sans-serif}
+.stats span{font-size:11.5px;color:var(--mut)}
+ul.list{list-style:none;padding:0;margin:8px 0 0}
+ul.list li button{width:100%;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 4px;border:0;border-top:1px solid var(--line);background:none;font-size:14px;min-height:44px}
+ul.list li button span.t{flex:1}
+.sw{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:10px;min-height:40px}
+.sw input{width:20px;height:20px;accent-color:var(--acc)}
+details.about summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
+.status{font-size:12.5px;color:var(--mut);margin-top:8px}
+</style>
+<div id="extras" hidden>
+  <div class="card">
+    <div class="lbl" style="margin-top:0">Що означають кольори на карті</div>
+    <div class="legend">
+      <div><span class="dot d-g"></span>У нормі за ДБН</div>
+      <div><span class="dot d-y"></span>Незручно, але можна пройти самостійно</div>
+      <div><span class="dot d-o"></span>Важко: потрібна допомога або є ризик падіння</div>
+      <div><span class="dot d-r"></span>Непрохідно: маршрут оминає це місце</div>
+      <div><span class="dot unv"></span>Бліда точка: ще не перевірена (потрібні 2 підтвердження інших людей або модератор)</div>
+    </div>
+    <div class="stats" aria-label="Кількість точок за кольором">
+      <div><b id="sG">0</b><span>норма</span></div><div><b id="sY">0</b><span>жовті</span></div><div><b id="sO">0</b><span>оранжеві</span></div><div><b id="sR">0</b><span>червоні</span></div>
+    </div>
+    <div class="row"><button class="btn" id="demoBtn2">▶ Демо-сценарій</button></div>
+    <div class="status" id="dbStatus">Підключаю спільну базу точок…</div>
+  </div>
+  <div class="card">
+    <div class="lbl" style="margin-top:0">Зафіксовані бар'єри</div>
+    <ul class="list" id="list"></ul>
+    <div class="row" id="exportRow"><button class="btn" id="copyGeo">Копіювати GeoJSON</button><button class="btn" id="dlGeo">Завантажити GeoJSON</button></div>
+  </div>
+  <div class="card">
+    <details class="about"><summary>Як це працює</summary>
+      <p>Люди відмічають на карті бар'єри: пандус із завеликим ухилом, бордюр без пониження, яму, вузький прохід, бруківку, відсутню тактильну плитку, сходи без пандуса. Колір визначається автоматично з виміру і залежить від того, для кого маршрут.</p>
+      <p>Маршрут будується по мережі тротуарів і доріжок OpenStreetMap. Червоні для обраного профілю місця й сходи (для крісла) він оминає, жовті й оранжеві враховує як довші.</p>
+      <p>Межа «у нормі» спирається на ДБН В.2.2-40:2018 «Інклюзивність будівель і споруд» (ухил шляху ≤ 5%, ширина шляху ≥ 1,8 м тощо). Градація жовтий/оранжевий/червоний робоча, її потрібно звірити з актуальною редакцією норм і з користувачами.</p>
+      <p>Для людей з порушенням зору маршрут продубльовано покроковим текстом, який можна прослухати.</p>
+    </details>
+  </div>
+</div>
+
+<style>
+.form label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px;font-weight:600}
+.form select,.form input[type=number],.form input[type=text]{width:100%;min-height:44px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#141a1e;font-size:16px}
+.form .unit{display:flex;gap:8px;align-items:center}.form .unit span{color:var(--mut);white-space:nowrap}
+.prev{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.opt{display:flex!important;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid var(--line);border-radius:10px;margin:6px 0 0!important;color:var(--ink)!important;font-weight:500!important;font-size:14.5px!important;cursor:pointer}
+.opt input{width:18px;height:18px;margin-top:2px;accent-color:var(--acc);flex:none}
+.opt:has(input:checked){border-color:var(--acc);background:rgba(255,210,63,.07)}
+.linkbtn{background:none;border:0;color:var(--route);padding:8px 0;min-height:40px;font-size:14px;text-decoration:underline}
+.onb{background:linear-gradient(135deg,#1f2a33,#1a2026);border:1px solid #2f3c46;border-radius:16px;padding:14px;margin-bottom:12px}
+.onb ol{margin:6px 0 0;padding-left:20px;font-size:14px}.onb li{margin:4px 0}
+.dot.unv{background:transparent;box-shadow:none;border:2.5px dashed var(--o);opacity:.9}
+.photo{width:100%;border-radius:12px;margin-top:8px;display:block}
+.pop{position:fixed;z-index:6;left:50%;bottom:24px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.5);max-height:70vh;overflow:auto}
+.pop[hidden]{display:none}
+.pop h3{margin:0 0 4px;font-size:16px}
+.x{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:10px;border:0;background:transparent;font-size:20px;color:var(--mut)}
+@media(min-width:761px){.pop{left:auto;right:76px;transform:none;bottom:24px}}
+@media(max-width:760px){
+  .panel{left:0;right:0;width:auto;top:auto;bottom:0;border-radius:20px 20px 0 0;max-height:46vh;padding-bottom:env(safe-area-inset-bottom);transition:max-height .25s}
+  .panel.open{max-height:88vh}
+  .sheetbtn{display:inline-flex}
+  .ph{padding:12px 14px 10px}
+  .body{padding:10px 14px 24px}
+  .brand h1{font-size:16px}.logo{width:34px;height:34px}
+  .pop{left:0;right:0;bottom:0;transform:none;width:auto;border-radius:20px 20px 0 0;max-height:88vh;z-index:7;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  .attr{bottom:auto;top:max(14px,env(safe-area-inset-top));left:10px;right:auto}
+  .hintbar{top:auto;left:50%;bottom:calc(46vh + 12px);max-width:calc(100vw - 24px)}
+}
+</style>
+<div class="pop" id="pop" role="dialog" aria-modal="false" aria-labelledby="popT" hidden></div>
+
+<script>
+{
+// ================= правила оцінки =================
+const PROFILES={all:{n:'Усі групи',i:'◎',v:3.5},wheel:{n:'Крісло колісне',i:'♿',v:3.5},stroller:{n:'Дитячий візок',i:'🍼',v:4},vision:{n:'Порушення зору',i:'◐',v:3.5},elder:{n:'Літня людина',i:'🦯',v:3}};
+const PK=['wheel','stroller','vision','elder'];
+const RULES={
+ ramp:{l:'Ухил / пандус',u:'%',norm:'ДБН: поздовжній ухил шляху ≤ 5% (1:20)',th:{wheel:[5,8,12],stroller:[8,12,16],elder:[5,8,12],vision:null},say:'крутий ухил',q:[['Ледь помітний, як звичайний тротуар',4],['Помітний, але візок сам не котиться',7],['Крутий: треба триматися або пригальмовувати',10],['Дуже крутий: самостійно не заїхати',14]]},
+ curb:{l:'Бордюр без пониження',u:'см',norm:'Бордюрний пандус на переходах за табл. 5.1 ДБН',th:{wheel:[2,4,7],stroller:[4,8,15],elder:[2,5,15],vision:null},say:'високий бордюр',q:[['Майже рівно, колесо перекочується (до 2 см)',1.5],['Як сірникова коробка (2–4 см)',3],['Як смартфон, поставлений на бік (~7 см)',6],['Як звичайна сходинка (10 см і вище)',12]]},
+ hole:{l:'Яма / вибоїна',u:'см',norm:'Покриття шляху рівне, без перепадів',th:{wheel:[1,3,6],stroller:[2,4,8],elder:[1,3,6],vision:[1,2,3]},say:'яма на тротуарі',q:[['Неглибока, до 1 см',1],['Як палець завглибшки (2–3 см)',2.5],['Як долоня завширшки (5–6 см)',5],['Глибока: колесо провалиться',9]]},
+ width:{l:'Вузький прохід',u:'м',inv:1,norm:'Ширина шляху ≥ 1,8 м (розминутися двом кріслам)',th:{wheel:[1.8,1.2,0.9],stroller:[1.2,0.9,0.7],elder:[1.2,0.9,0.6],vision:[1.2,0.9,0.6]},say:'вузький прохід',q:[['Широко: розминуться двоє з візками',2],['Пройде одна людина з візком',1.3],['Тісно: доводиться протискатися',0.95],['З візком чи кріслом не пройти',0.7]]},
+ surface:{l:'Покриття',opts:{good:'Рівне',cobble:'Бруківка',broken:'Розбите'},norm:'Тверде, рівне, неслизьке покриття',map:{good:{},cobble:{wheel:'o',stroller:'y',elder:'y'},broken:{wheel:'r',stroller:'o',vision:'o',elder:'o'}},say:'нерівне покриття'},
+ tactile:{l:'Тактильна плитка',opts:{damaged:'Пошкоджена',missing:'Відсутня біля переходу'},norm:'Попереджувальна тактильна смуга перед переходом',map:{damaged:{vision:'y'},missing:{vision:'o'}},say:'немає тактильної плитки'},
+ steps:{l:'Сходи без пандуса',opts:{yes:'Так'},norm:'Сходи потребують альтернативного шляху для крісла',map:{yes:{wheel:'r',stroller:'o',vision:'y',elder:'y'}},say:'сходи без пандуса'},
+ obstacle:{l:'Перешкода на шляху',opts:{car:'Припарковані авто',kiosk:'Кіоск / МАФ',pole:'Стовп / знак',other:'Інше'},norm:'Шлях руху вільний від перешкод',map:{car:{wheel:'o',stroller:'o',vision:'o',elder:'y'},kiosk:{wheel:'y',stroller:'y',vision:'o',elder:'y'},pole:{wheel:'y',stroller:'y',vision:'o',elder:'g'},other:{wheel:'y',stroller:'y',vision:'y',elder:'y'}},say:'перешкода'}
+};
+const LV={g:0,y:1,o:2,r:3},LVN=['g','y','o','r'],COL={g:'#3fc480',y:'#ffd23f',o:'#ff8a2a',r:'#ff4f4f'},LNAME={g:'у нормі',y:'незручно',o:'важко',r:'непрохідно'};
+function level(p,prof){
+  const R=RULES[p.type];if(!R)return'g';
+  if(prof==='all')return LVN[Math.max(...PK.map(k=>LV[level(p,k)]))];
+  if(R.map)return(R.map[p.value]||{})[prof]||'g';
+  const t=R.th[prof],v=Number(p.value);if(!t||!isFinite(v))return'g';
+  if(R.inv)return v>=t[0]?'g':v>=t[1]?'y':v>=t[2]?'o':'r';
+  return v<=t[0]?'g':v<=t[1]?'y':v<=t[2]?'o':'r';
+}
+const desc=p=>{const R=RULES[p.type];if(!R)return'';return R.opts?(R.opts[p.value]||''):`${p.est?'≈ ':''}${String(p.value).replace('.',',')} ${R.u}${p.est?' (на око)':''}`;};
+const others=p=>Object.keys(p.confirms||{}).filter(k=>k!==p.author).length;
+const isVerified=p=>!!p.verified||others(p)>=2;
+const isResolved=p=>!!p.resolved||Object.keys(p.fixedBy||{}).length>=2;
+const $=id=>document.getElementById(id);
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
+
+// ================= стан =================
+let D=null,prof='all',mode='route',A=null,B=null,route=null,points=[],demoPts=[],showDemo=false,db=null,canWrite=true,assets=null,downloads=null,draft=null,me=null,isMod=false,sample=null,aiOK=false;
+let view={cx:0,cy:0,s:0.5};
+const cv=$('map'),ctx=cv.getContext('2d');let W=0,H=0,DPR=1;
+
+// ================= дані карти =================
+let X,Y,adj,edges,names,KIND,mLon,mLat,LAT0,LON0,layers={},labels=[],ngrid,egrid,steps=new Set();
+async function loadMap(){
+  hint('Завантажую карту центру…');
+  const r=await fetch('ternopil.json');D=await r.json();
+  LAT0=D.bbox.s;LON0=D.bbox.w;mLat=111320;mLon=111320*Math.cos((D.bbox.s+D.bbox.n)/2*Math.PI/180);
+  const k=1/D.scale;KIND=D.kinds;names=D.names;
+  const n=D.nodes.length/2;X=new Float32Array(n);Y=new Float32Array(n);
+  for(let i=0;i<n;i++){X[i]=D.nodes[2*i]*k*mLon;Y[i]=D.nodes[2*i+1]*k*mLat;}
+  const dec=a=>{const o=[];let x=0,y=0;for(let i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push(x*k*mLon,y*k*mLat);}return o;};
+  const poly=(arr,close)=>{const p=new Path2D();for(const a of arr){const c=dec(a);if(c.length<4)continue;p.moveTo(c[0],c[1]);for(let i=2;i<c.length;i+=2)p.lineTo(c[i],c[i+1]);if(close)p.closePath();}return p;};
+  layers.green=poly(D.green,1);layers.water=poly(D.water,1);layers.bld=poly(D.bld,1);layers.rail=poly(D.rail,0);
+  // найбільше водне тіло для підпису
+  let wb=null,wl=0;for(const a of D.water)if(a.length>wl){wl=a.length;wb=dec(a);}
+  if(wb){let sx=0,sy=0,c=wb.length/2;for(let i=0;i<wb.length;i+=2){sx+=wb[i];sy+=wb[i+1];}labels.push({x:sx/c,y:sy/c,a:0,t:'Тернопільський став',pr:5,water:1});}
+  // мережа
+  const G={major:new Path2D(),minor:new Path2D(),foot:new Path2D(),steps:new Path2D()};
+  adj=Array.from({length:n},()=>[]);edges=[];
+  const cls=ki=>{const kk=KIND[ki];if(/primary|secondary|tertiary|trunk/.test(kk))return'major';if(/residential|unclassified|living_street|service/.test(kk))return'minor';if(kk==='steps')return'steps';return'foot';};
+  const best=new Map();
+  for(const [ki,ni,nd] of D.roads){
+    const c=cls(ki),p=G[c];p.moveTo(X[nd[0]],Y[nd[0]]);
+    for(let i=1;i<nd.length;i++){
+      const a=nd[i-1],b=nd[i];p.lineTo(X[b],Y[b]);
+      const len=Math.hypot(X[b]-X[a],Y[b]-Y[a]);const e=edges.length;edges.push({a,b,len,k:ki,n:ni,st:KIND[ki]==='steps'});
+      adj[a].push(e);adj[b].push(e);
+      if(ni>=0&&c!=='steps'&&len>25){const cur=best.get(ni);if(!cur||len>cur.len)best.set(ni,{len,a,b,pr:c==='major'?3:c==='minor'?2:1});}
+    }
+  }
+  layers.roads=G;
+  for(const [ni,v] of best){let ang=Math.atan2(Y[v.b]-Y[v.a],X[v.b]-X[v.a]);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;labels.push({x:(X[v.a]+X[v.b])/2,y:(Y[v.a]+Y[v.b])/2,a:ang,t:names[ni],pr:v.pr,len:v.len});}
+  labels.sort((p,q)=>q.pr-p.pr||(q.len||0)-(p.len||0));
+  // сітки для пошуку
+  ngrid=new Map();for(let i=0;i<n;i++){if(!adj[i].length)continue;const key=((X[i]/40)|0)+','+((Y[i]/40)|0);(ngrid.get(key)||ngrid.set(key,[]).get(key)).push(i);}
+  egrid=new Map();edges.forEach((e,i)=>{const x0=Math.min(X[e.a],X[e.b]),x1=Math.max(X[e.a],X[e.b]),y0=Math.min(Y[e.a],Y[e.b]),y1=Math.max(Y[e.a],Y[e.b]);for(let gx=(x0/25|0);gx<=(x1/25|0);gx++)for(let gy=(y0/25|0);gy<=(y1/25|0);gy++){const key=gx+','+gy;(egrid.get(key)||egrid.set(key,[]).get(key)).push(i);}});
+  home();buildDemo();hint('');draw();
+}
+const toXY=(lat,lng)=>[(lng-LON0)*mLon,(lat-LAT0)*mLat];
+const toLL=(x,y)=>[LAT0+y/mLat,LON0+x/mLon];
+function nearestNode(x,y,max=120){let best=-1,bd=max;const gx=(x/40)|0,gy=(y/40)|0,r=Math.ceil(max/40);for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){const c=ngrid.get((gx+i)+','+(gy+j));if(!c)continue;for(const n of c){const d=Math.hypot(X[n]-x,Y[n]-y);if(d<bd){bd=d;best=n;}}}return best;}
+function segD(px,py,e){const ax=X[e.a],ay=Y[e.a],dx=X[e.b]-ax,dy=Y[e.b]-ay,L=dx*dx+dy*dy;let t=L?((px-ax)*dx+(py-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(ax+t*dx-px,ay+t*dy-py);}
+function edgesNear(x,y,r=10){const out=new Set();for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const c=egrid.get(((x/25|0)+i)+','+((y/25|0)+j));if(c)for(const e of c)if(segD(x,y,edges[e])<r)out.add(e);}return[...out];}
+function buildDemo(){
+  // демо-сценарій: вигадані бар'єри на реальній ділянці центру, підібрані так, щоб обхід був помітний
+  const a=nearestNode(...toXY(49.5541,25.5928),150),b=nearestNode(...toXY(49.5508,25.6001),150);if(a<0||b<0)return;
+  const base=dijkstra(a,b,e=>edges[e].len);if(!base)return;
+  const ll=n=>{const[lat,lng]=toLL(X[n],Y[n]);return{lat,lng};};
+  let red=-1,alt=null,bestScore=-1;
+  for(let f=.2;f<=.8;f+=.03){const n=base.nodes[Math.round(base.nodes.length*f)];const bad=new Set(edgesNear(X[n],Y[n]));
+    const r=dijkstra(a,b,e=>bad.has(e)?Infinity:edges[e].len);if(!r)continue;const det=r.len-base.len;if(det<25||det>700)continue;
+    const md=Math.min(...r.nodes.map(m=>Math.hypot(X[m]-X[n],Y[m]-Y[n])));const score=Math.min(md,80)+Math.min(det,200)/4;
+    if(score>bestScore){bestScore=score;red=n;alt=r;}}
+  if(red<0)return;
+  const on=f=>alt.nodes[Math.max(1,Math.min(alt.nodes.length-2,Math.round(alt.nodes.length*f)))];
+  const mk=(n,id,type,value,extra)=>Object.assign({id:'demo'+id,type,value:String(value),note:'Демо, вигадана точка',demo:1,verified:1,confirms:{}},ll(n),extra||{});
+  demoPts=[mk(red,1,'curb',12),mk(on(.35),2,'ramp',7,{est:1}),mk(on(.6),3,'hole',2.5,{verified:0,est:1}),mk(on(.85),4,'tactile','missing')];
+  demo={a,b};
+}
+let demo=null;
+const allPts=()=>(showDemo?points.concat(demoPts):points).filter(p=>!isResolved(p));
+
+// ================= малювання =================
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;draw();}
+function home(){const w=(D.bbox.e-D.bbox.w)*mLon,h=(D.bbox.n-D.bbox.s)*mLat;const cx=(25.5945-LON0)*mLon,cy=(49.5525-LAT0)*mLat;view.cx=cx;view.cy=cy;const narrow=W<761;view.s=Math.min((narrow?W:W-420)/1900,(narrow?H*0.54:H)/1500);if(!narrow)view.cx-=200/view.s;else view.cy-=H*0.2/view.s;clampView();}
+function clampView(){const w=(D.bbox.e-D.bbox.w)*mLon,h=(D.bbox.n-D.bbox.s)*mLat;view.s=Math.max(0.12,Math.min(6,view.s));view.cx=Math.max(-300,Math.min(w+300,view.cx));view.cy=Math.max(-300,Math.min(h+300,view.cy));}
+const sx=x=>(x-view.cx)*view.s+W/2,sy=y=>(view.cy-y)*view.s+H/2;
+const wx=px=>(px-W/2)/view.s+view.cx,wy=py=>view.cy-(py-H/2)/view.s;
+let raf=0;function draw(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;paint();});}
+function paint(){
+  if(!D){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#0e1214';ctx.fillRect(0,0,W,H);return;}
+  const s=view.s;
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#0e1214';ctx.fillRect(0,0,W,H);
+  ctx.setTransform(s*DPR,0,0,-s*DPR,(W/2-view.cx*s)*DPR,(H/2+view.cy*s)*DPR);
+  const px=v=>v/s;
+  ctx.fillStyle='#132219';ctx.fill(layers.green);
+  ctx.fillStyle='#0f2735';ctx.fill(layers.water,'evenodd');ctx.strokeStyle='#1d4a63';ctx.lineWidth=px(1.2);ctx.stroke(layers.water);
+  ctx.fillStyle='#1b2125';ctx.fill(layers.bld);if(s>0.8){ctx.strokeStyle='#252c31';ctx.lineWidth=px(.8);ctx.stroke(layers.bld);}
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.setLineDash([px(6),px(6)]);ctx.strokeStyle='#3a3f45';ctx.lineWidth=px(2);ctx.stroke(layers.rail);ctx.setLineDash([]);
+  const R=layers.roads;
+  ctx.strokeStyle='#262d33';ctx.lineWidth=Math.max(px(3),9);ctx.stroke(R.major);
+  ctx.strokeStyle='#323a41';ctx.lineWidth=Math.max(px(2.4),7);ctx.stroke(R.major);
+  ctx.strokeStyle='#2a3137';ctx.lineWidth=Math.max(px(2),5);ctx.stroke(R.minor);
+  ctx.strokeStyle='#5b6b76';ctx.lineWidth=Math.max(px(1.3),1.7);ctx.stroke(R.foot);
+  ctx.setLineDash([px(2),px(3)]);ctx.strokeStyle='#8a7a5c';ctx.lineWidth=Math.max(px(2.2),2.5);ctx.stroke(R.steps);ctx.setLineDash([]);
+  // маршрут
+  if(route){
+    if(route.base){ctx.setLineDash([px(4),px(7)]);ctx.strokeStyle='rgba(200,210,216,.55)';ctx.lineWidth=px(4);ctx.stroke(route.basePath);ctx.setLineDash([]);}
+    ctx.strokeStyle='rgba(75,155,255,.25)';ctx.lineWidth=px(14);ctx.stroke(route.path);
+    ctx.strokeStyle='#4b9bff';ctx.lineWidth=px(5.5);ctx.stroke(route.path);
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  // підписи
+  if(s>0.36){ctx.font='500 12px Onest,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';const boxes=[];
+    for(const L of labels){if(L.pr<2&&s<1.4)continue;if(L.pr<3&&!L.water&&s<0.9)continue;const x=sx(L.x),y=sy(L.y);if(x<-80||x>W+80||y<-30||y>H+30)continue;
+      const w=ctx.measureText(L.t).width;if(!L.water&&L.pr<3&&w>(L.len||0)*s*3)continue;const bx=[x-w/2-6,y-10,x+w/2+6,y+10];
+      if(boxes.some(b=>!(bx[2]<b[0]||bx[0]>b[2]||bx[3]<b[1]||bx[1]>b[3])))continue;boxes.push(bx);
+      ctx.save();ctx.translate(x,y);ctx.rotate(-L.a);ctx.lineWidth=3.5;ctx.strokeStyle='#0e1214';ctx.fillStyle=L.water?'#6fa8c8':'#a7b2b8';if(L.water)ctx.font='italic 500 13px Onest,system-ui,sans-serif';ctx.strokeText(L.t,0,0);ctx.fillText(L.t,0,0);ctx.restore();ctx.font='500 12px Onest,system-ui,sans-serif';}}
+  // бар'єри
+  const pts=allPts();const r=s>1.2?8:s>0.5?6.5:5;
+  for(const p of pts){const[x,y]=toXY(p.lat,p.lng),X1=sx(x),Y1=sy(y);if(X1<-20||X1>W+20||Y1<-20||Y1>H+20)continue;const lv=level(p,prof);
+    const ver=isVerified(p),rr=r+(lv==='r'?2:0);ctx.beginPath();ctx.arc(X1,Y1,rr,0,7);
+    if(ver){ctx.fillStyle=COL[lv];ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#0e1214';ctx.stroke();}
+    else{ctx.globalAlpha=.32;ctx.fillStyle=COL[lv];ctx.fill();ctx.globalAlpha=1;ctx.lineWidth=2.5;ctx.strokeStyle=COL[lv];ctx.setLineDash([3,2.5]);ctx.stroke();ctx.setLineDash([]);}
+    if(p.demo&&s>0.9){ctx.font='600 10px Onest,sans-serif';ctx.fillStyle='#c9d1d6';ctx.textAlign='center';ctx.fillText('демо',X1,Y1-rr-7);}
+    if(lv==='r'&&ver&&s>0.5){ctx.strokeStyle='#0e1214';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X1-3.5,Y1-3.5);ctx.lineTo(X1+3.5,Y1+3.5);ctx.moveTo(X1+3.5,Y1-3.5);ctx.lineTo(X1-3.5,Y1+3.5);ctx.stroke();}}
+  // A / B
+  const pin=(n,c,t)=>{if(n==null)return;const x=sx(X[n]),y=sy(Y[n]);ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.fillStyle=c;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#0e1214';ctx.stroke();ctx.fillStyle='#0e1214';ctx.font='700 13px Onest,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y+.5);};
+  if(myPos){const x=sx(myPos.x),y=sy(myPos.y);const ar=Math.min(80,myPos.acc*s);if(ar>12){ctx.beginPath();ctx.arc(x,y,ar,0,7);ctx.fillStyle='rgba(75,155,255,.12)';ctx.fill();}ctx.beginPath();ctx.arc(x,y,8,0,7);ctx.fillStyle='#4b9bff';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();}
+  pin(A,'#4b9bff','А');pin(B,'#ffd23f','Б');
+  if(draft){const x=sx(draft.x),y=sy(draft.y);ctx.beginPath();ctx.arc(x,y,11,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);}
+}
+
+// ================= жести =================
+const ptrs=new Map();let pan=null,moved=0,downT=0,pinch=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;downT=Date.now();if(ptrs.size===1)pan={x:e.clientX,y:e.clientY,cx:view.cx,cy:view.cy};else if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:view.s,mx:(a.x+b.x)/2,my:(a.y+b.y)/2};pan=null;}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);const wxm=wx(pinch.mx),wym=wy(pinch.my);view.s=pinch.s*d/pinch.d;clampView();view.cx=wxm-(pinch.mx-W/2)/view.s;view.cy=wym+(pinch.my-H/2)/view.s;moved=99;draw();}
+  else if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;moved=Math.max(moved,Math.hypot(dx,dy));if(moved>5){view.cx=pan.cx-dx/view.s;view.cy=pan.cy+dy/view.s;clampView();draw();}}});
+const up=e=>{const wasTap=ptrs.size===1&&moved<=5&&Date.now()-downT<600;ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)pan=null;if(wasTap&&e.type==='pointerup')tap(e.clientX,e.clientY);};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-e.deltaY*0.0015);zoomAt(e.clientX,e.clientY,f);},{passive:false});
+function zoomAt(px,py,f){const x=wx(px),y=wy(py);view.s*=f;clampView();view.cx=x-(px-W/2)/view.s;view.cy=y+(py-H/2)/view.s;clampView();draw();}
+$('zin').onclick=()=>zoomAt(W/2,H/2,1.5);$('zout').onclick=()=>zoomAt(W/2,H/2,1/1.5);$('zhome').onclick=()=>{home();draw();};
+function hint(t){const h=$('hint');h.textContent=t;h.hidden=!t;}
+
+function tap(px,py){
+  if(!D)return;
+  // натиснули на точку?
+  const pts=allPts();let hit=null,hd=18;for(const p of pts){const[x,y]=toXY(p.lat,p.lng);const d=Math.hypot(sx(x)-px,sy(y)-py);if(d<hd){hd=d;hit=p;}}
+  if(hit&&mode!=='add'){showPoint(hit);return;}
+  const x=wx(px),y=wy(py);
+  if(mode==='add'){openForm(x,y);return;}
+  const n=nearestNode(x,y);if(n<0){hint('Тут немає доріжок пілотної зони, обери ближче до вулиці');setTimeout(()=>hint(''),2200);return;}
+  if(A==null||(A!=null&&B!=null)){A=n;B=null;route=null;}else B=n;
+  updateAB();compute();
+}
+
+// ================= маршрут =================
+const PEN={g:1,y:1.6,o:4,r:Infinity};
+function streetOf(n){let nm=-1,best=0;for(const e of adj[n]){const E=edges[e];if(E.n>=0&&E.len>best){best=E.len;nm=E.n;}}if(nm>=0)return names[nm];let bd=70;for(const e of edgesNear(X[n],Y[n],70)){const E=edges[e];if(E.n<0||KIND[E.k]==='steps')continue;const d=segD(X[n],Y[n],E);if(d<bd){bd=d;nm=E.n;}}return nm>=0?'біля: '+names[nm]:'';}
+function updateAB(){
+  const set=(id,row,n,empty)=>{$(id).textContent=n==null?empty:(streetOf(n)||'Точка на карті');$(row).classList.toggle('set',n!=null);};
+  set('tA','rowA',A,'Торкнись карти, щоб обрати старт');set('tB','rowB',B,A==null?'Потім обери, куди йдеш':'Тепер торкнись місця призначення');
+  $('swap').disabled=!(A!=null&&B!=null);$('clear').disabled=A==null;
+  if(mode==='route')hint(A==null?'Торкнись карти: звідки йдемо':B==null?'Торкнись карти: куди йдемо':'');
+}
+const PEN_U={g:1,y:1.25,o:2,r:5};
+function edgeLevels(){
+  const lv=new Uint8Array(edges.length),mult=new Float32Array(edges.length).fill(1),why=new Map();
+  for(const p of allPts()){const l=LV[level(p,prof)];if(!l)continue;const m=(isVerified(p)?PEN:PEN_U)[LVN[l]];const[x,y]=toXY(p.lat,p.lng);for(const e of edgesNear(x,y)){if(m>mult[e])mult[e]=m;if(l>lv[e]||(l===lv[e]&&isVerified(p))){lv[e]=l;why.set(e,p);}}}
+  return{lv,why,mult};
+}
+function stepsLevel(){return prof==='all'?3:LV[RULES.steps.map.yes[prof]||'g'];}
+function dijkstra(src,dst,cost){
+  const n=X.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),done=new Uint8Array(n);dist[src]=0;
+  const h=[[0,src]];const push=v=>{h.push(v);let i=h.length-1;while(i>0){const j=(i-1)>>1;if(h[j][0]<=h[i][0])break;[h[i],h[j]]=[h[j],h[i]];i=j;}};
+  const pop=()=>{const t=h[0],l=h.pop();if(h.length){h[0]=l;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<h.length&&h[a][0]<h[m][0])m=a;if(b<h.length&&h[b][0]<h[m][0])m=b;if(m===i)break;[h[i],h[m]]=[h[m],h[i]];i=m;}}return t;};
+  while(h.length){const[d,u]=pop();if(done[u])continue;done[u]=1;if(u===dst)break;for(const e of adj[u]){const c=cost(e);if(!isFinite(c))continue;const E=edges[e],v=E.a===u?E.b:E.a,nd=d+c;if(nd<dist[v]){dist[v]=nd;prev[v]=e;push([nd,v]);}}}
+  if(!isFinite(dist[dst]))return null;
+  const es=[];let cur=dst;while(cur!==src){const e=prev[cur];es.push(e);const E=edges[e];cur=E.a===cur?E.b:E.a;}es.reverse();
+  const nodes=[src];for(const e of es){const E=edges[e],last=nodes[nodes.length-1];nodes.push(E.a===last?E.b:E.a);}
+  return{es,nodes,len:es.reduce((s,e)=>s+edges[e].len,0)};
+}
+const pathOf=nodes=>{const p=new Path2D();p.moveTo(X[nodes[0]],Y[nodes[0]]);for(const n of nodes.slice(1))p.lineTo(X[n],Y[n]);return p;};
+function compute(){
+  route=null;$('result').hidden=true;
+  if(A==null||B==null){draw();return;}
+  if(A===B){$('result').hidden=false;$('result').replaceChildren(el('p','note','Старт і фініш збігаються. Обери іншу точку Б.'));draw();return;}
+  const{lv,why,mult}=edgeLevels(),sl=stepsLevel();
+  const levelOf=e=>Math.max(lv[e],edges[e].st?sl:0);
+  const r=dijkstra(A,B,e=>edges[e].len*Math.max(mult[e],edges[e].st?PEN[LVN[sl]]:1));
+  const base=dijkstra(A,B,e=>edges[e].len);
+  const box=$('result');box.hidden=false;box.replaceChildren();
+  if(!r){
+    const t=el('div','big');t.append(el('b',null,'Немає'),el('small',null,'прохідного маршруту'));
+    box.append(t,el('p','note',`Усі шляхи між А і Б для профілю «${PROFILES[prof].n}» проходять через непрохідні місця або сходи. Такі місця варто передати місту першочергово.`));
+    if(base)route={path:pathOf(base.nodes),base:null};draw();return;
+  }
+  route={path:pathOf(r.nodes),base:null,r};
+  const detour=base?r.len-base.len:0;if(base&&detour>8){route.base=1;route.basePath=pathOf(base.nodes);}
+  const mins=Math.max(1,Math.round(r.len/1000/PROFILES[prof].v*60));
+  const t=el('div','big');t.append(el('b',null,fmtM(r.len)),el('small',null,`≈ ${mins} хв · ${PROFILES[prof].n.toLowerCase()}`));box.append(t);
+  const cnt={y:0,o:0,r:0};const seen=new Set();for(const e of r.es){const l=LVN[levelOf(e)];const p=why.get(e);if(l!=='g'&&(!p||!seen.has(p.id))){cnt[l]++;if(p)seen.add(p.id);}}
+  const tags=el('div','tags');
+  if(!cnt.y&&!cnt.o&&!cnt.r)tags.append(el('span','tag g','Без відомих бар\'єрів'));if(cnt.r)tags.append(el('span','tag r',`Неперевірених червоних: ${cnt.r}`));
+  if(cnt.y)tags.append(el('span','tag y',`Незручних місць: ${cnt.y}`));if(cnt.o)tags.append(el('span','tag o',`Важких місць: ${cnt.o}`));
+  if(base&&detour>8)tags.append(el('span','tag',`Обхід +${fmtM(detour)}`));
+  box.append(tags);
+  if(base&&detour>8)box.append(el('p','note',`Найкоротший шлях (${fmtM(base.len)}, сіра пунктирна лінія) проходить через бар'єри або сходи, тому маршрут веде в обхід.`));
+  const steps=directions(r,levelOf,why);route.steps=steps;
+  const row=el('div','row');const sp=el('button','btn','🔊 Прослухати маршрут');sp.setAttribute('aria-label','Прослухати маршрут вголос');sp.onclick=()=>speak(steps.map(s=>s.say).join('. '));if(!('speechSynthesis' in window))sp.hidden=true;row.append(sp);box.append(row);
+  const ol=el('ol','dir');ol.setAttribute('aria-label','Покроковий маршрут');
+  for(const s of steps){const li=el('li',s.cls||'');li.append(el('span','ic',s.ic),el('span',null,s.txt),el('span','m',s.m||''));ol.append(li);}
+  box.append(ol);
+  draw();
+}
+const fmtM=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' км':Math.round(m/5)*5+' м';
+function bearing(a,b){return Math.atan2(X[b]-X[a],Y[b]-Y[a])*180/Math.PI;}
+function turnWord(d){d=((d+540)%360)-180;const a=Math.abs(d);if(a<25)return['прямо','↑'];if(a<60)return[d>0?'трохи праворуч':'трохи ліворуч',d>0?'↗':'↖'];if(a<150)return[d>0?'праворуч':'ліворуч',d>0?'→':'←'];return['розверніться','↓'];}
+function wayName(e){const E=edges[e],k=KIND[E.k];if(k==='crossing')return'пішохідний перехід';if(k==='steps')return'сходи';if(E.n>=0)return names[E.n];if(/footway|path|pedestrian|sidewalk|cycleway|track|corridor/.test(k))return'пішохідна доріжка';return'проїзд';}
+function directions(r,levelOf,why){
+  const out=[];const groups=[];
+  r.es.forEach((e,i)=>{const nm=wayName(e);const g=groups[groups.length-1];if(g&&g.nm===nm)g.es.push(i);else groups.push({nm,es:[i]});});
+  // злити дрібні безіменні шматки
+  const warned=new Set();
+  groups.forEach((g,gi)=>{
+    const len=g.es.reduce((s,i)=>s+edges[r.es[i]].len,0);
+    const first=g.es[0],a=r.nodes[first],b=r.nodes[first+1];
+    let tw=['прямо','↑'];if(gi>0){const pl=g.es[0]-1;tw=turnWord(bearing(a,b)-bearing(r.nodes[pl],r.nodes[pl+1]));}
+    const verb=gi===0?'Рушайте':tw[0]==='прямо'?'Далі прямо':'Поверніть '+tw[0];
+    const txt=g.nm==='пішохідний перехід'?(gi===0?'Перейдіть дорогу пішохідним переходом':`${tw[0]==='прямо'?'Перейдіть':'Поверніть '+tw[0]+' і перейдіть'} дорогу пішохідним переходом`):g.nm==='сходи'?`${verb}: сходи`:`${verb}: ${g.nm}`;
+    if(len>=6||g.nm==='пішохідний перехід'||g.nm==='сходи')out.push({ic:gi===0?'●':tw[1],txt,m:fmtM(len),say:`${txt}, ${fmtM(len).replace('км','кілометра').replace(' м',' метрів')}`});
+    for(const i of g.es){const e=r.es[i];const l=levelOf(e);if(!l)continue;const p=why.get(e);const key=p?p.id:'st'+e;if(warned.has(key))continue;warned.add(key);
+      const what=p?RULES[p.type].l.toLowerCase()+(p.type!=='steps'?' ('+desc(p).toLowerCase()+')':''):'сходи';
+      const unv=p&&!isVerified(p);
+      out.push({ic:'!',cls:LVN[l]==='r'&&!unv?'stop':'warn',txt:`${unv?'Можливо (ще не перевірено)':'Увага'}: ${what}. ${LNAME[LVN[l]][0].toUpperCase()+LNAME[LVN[l]].slice(1)} для профілю «${PROFILES[prof].n}».`,m:'',say:`${unv?'Можливо':'Увага'}, попереду ${p?RULES[p.type].say:'сходи'}`});}
+  });
+  out.push({ic:'⚑',txt:'Ви на місці',m:'',say:'Ви на місці'});
+  return out;
+}
+let utter=null;
+function speak(t){try{speechSynthesis.cancel();utter=new SpeechSynthesisUtterance(t);utter.lang='uk-UA';utter.rate=0.95;const v=speechSynthesis.getVoices().find(v=>/^uk/i.test(v.lang));if(v)utter.voice=v;speechSynthesis.speak(utter);}catch(e){}}
+
+// ================= точки: перегляд =================
+const pop=$('pop');
+function closePop(){stopTilt();pop.hidden=true;pop.replaceChildren();if(draft){draft=null;draw();}}
+function showPoint(p){
+  pop.replaceChildren();const x=el('button','x','×');x.setAttribute('aria-label','Закрити');x.onclick=closePop;
+  const lv=level(p,prof),ver=isVerified(p);const h=el('h3',null,RULES[p.type].l);h.id='popT';
+  const t=el('div','tags');t.append(el('span','tag '+lv,LNAME[lv]),el('span','tag',desc(p)),el('span','tag'+(ver?' g':''),ver?'✓ перевірена':'неперевірена'));if(p.demo)t.append(el('span','tag','демо'));
+  pop.append(x,h,t);
+  if(!ver)pop.append(el('p','note',`Точка ще не перевірена: її підтвердили ${others(p)} з 2 потрібних людей. Маршрут не блокує таке місце, а лише по змозі оминає.`));
+  pop.append(el('p','note',RULES[p.type].norm));
+  if(p.note)pop.append(el('p',null,p.note));
+  const pu=Store.photoUrl(p);if(pu){const im=el('img','photo');im.alt='Фото бар\'єру';im.loading='lazy';im.src=pu;pop.append(im);}
+  const per=el('div','legend');per.style.marginTop='10px';for(const k of PK){const l=level(p,k);const d=el('div');d.append(el('span','dot d-'+l),document.createTextNode(`${PROFILES[k].n}: ${LNAME[l]}`));per.append(d);}pop.append(per);
+  if(p.created)pop.append(el('p','note','Додано '+new Date(p.created).toLocaleDateString('uk-UA')));
+  if(!p.demo){
+    const row=el('div','row');const msg=el('p','note');
+    const act=(label,fn,cls)=>{const b=el('button','btn'+(cls?' '+cls:''),label);b.onclick=async()=>{b.disabled=true;try{await fn();closePop();hint('Дякуємо!');setTimeout(()=>hint(''),1500);}catch(e){b.disabled=false;msg.textContent='Не вдалося зберегти. Перевір інтернет і спробуй ще раз.';}};row.append(b);};
+    if(p.author!==DEV&&!(p.confirms||{})[DEV])act('✓ Підтверджую',()=>Store.vote(p.id,'confirm'),'pri');
+    if(!(p.fixedBy||{})[DEV])act('Вже виправлено',()=>Store.vote(p.id,'fixed'));
+    if(!Store.remote&&p.author===DEV){act('Видалити',()=>Store.remove(p.id));}
+    pop.append(row,msg);
+  }
+  pop.hidden=false;
+}
+
+// ================= вимірювання ухилу телефоном =================
+let tiltOn=null;
+function stopTilt(){if(tiltOn){removeEventListener('deviceorientation',tiltOn);tiltOn=null;}}
+async function startTilt(out,done){
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){out.textContent='Без дозволу на датчик руху виміряти не вийде.';return;}}}catch(e){out.textContent='Датчик руху недоступний.';return;}
+  let last=null,got=false;stopTilt();
+  tiltOn=e=>{if(e.beta==null)return;got=true;const b=Math.abs(e.beta)>90?180-Math.abs(e.beta):Math.abs(e.beta);last=Math.round(Math.tan(b*Math.PI/180)*1000)/10;out.textContent=`Ухил зараз: ${String(last).replace('.',',')}%`;};
+  addEventListener('deviceorientation',tiltOn);
+  setTimeout(()=>{if(!got)out.textContent='Цей пристрій не передає нахил. Обери варіант або введи вимір.';},2500);
+  done.onclick=()=>{if(last==null)return;stopTilt();done.dispatchEvent(new CustomEvent('tilt',{detail:last}));};
+}
+
+// ================= точки: додавання =================
+function openForm(x,y){
+  draft={x,y};draw();pop.replaceChildren();
+  const xb=el('button','x','×');xb.setAttribute('aria-label','Закрити');xb.onclick=closePop;
+  const h=el('h3',null,'Що тут не так?');h.id='popT';const near=nearestNode(x,y,60);
+  const f=el('form','form');
+  f.append(el('p','note',(near>=0&&streetOf(near)?streetOf(near).replace(/^біля: /,'Біля: ')+'. ':'')+'Колір система визначить сама за нормами ДБН.'));
+  let blob=null;const pv=el('div','prev');
+  const pl=el('label',null,'1. Сфотографуй місце (можна пропустити)');pl.htmlFor='fPhoto';const pi=el('input');pi.type='file';pi.id='fPhoto';pi.accept='image/*';pi.setAttribute('capture','environment');
+  pi.onchange=()=>{const file=pi.files[0];if(!file)return;const img=new Image();img.onload=()=>{const max=Store.remote?1280:640;const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);c.toBlob(b=>{blob=b;const im=el('img','photo');im.alt='Попередній перегляд фото';im.src=URL.createObjectURL(b);pv.replaceChildren(im);},'image/jpeg',Store.remote?0.8:0.6);};img.src=URL.createObjectURL(file);};
+  f.append(pl,pi,pv);
+  const tl=el('label',null,'2. Що це');tl.htmlFor='fType';const ts=el('select');ts.id='fType';
+  for(const[k,R]of Object.entries(RULES)){const o=el('option',null,R.l);o.value=k;ts.append(o);}
+  const vw=el('fieldset');vw.style.cssText='border:0;padding:0;margin:0';let exact=false;
+  const fillVal=(pre)=>{stopTilt();vw.replaceChildren();const R=RULES[ts.value];const lg=el('legend',null,R.opts?'3. Як саме':'3. Наскільки сильно');lg.style.cssText='font-size:12.5px;color:var(--mut);font-weight:600;margin:10px 0 4px;padding:0';vw.append(lg);
+    const opts=R.opts?Object.entries(R.opts):R.q.map(([t,v])=>[String(v),t]);
+    if(!exact||R.opts){for(const[i,[v,t]]of opts.entries()){const lab=el('label','opt');const r=el('input');r.type='radio';r.name='fVal';r.value=v;if(pre!=null?String(pre)===v:i===0)r.checked=true;lab.append(r,el('span',null,t));vw.append(lab);}}
+    if(!R.opts){if(exact){const u=el('div','unit');const i=el('input');i.type='number';i.id='fNum';i.step='0.1';i.min='0';i.required=true;i.inputMode='decimal';i.setAttribute('aria-label','Точний вимір, '+R.u);if(pre!=null)i.value=pre;u.append(i,el('span',null,R.u));vw.append(u);}
+      if(ts.value==='ramp'){const tb=el('button','btn','📐 Виміряти ухил телефоном');tb.type='button';const tout=el('p','note');const fix=el('button','btn pri','Зафіксувати');fix.type='button';fix.hidden=true;
+        tb.onclick=()=>{tout.textContent='Поклади телефон на пандус уздовж спуску…';fix.hidden=false;startTilt(tout,fix);};
+        fix.addEventListener('tilt',e=>{exact=true;fillVal(e.detail);});const r2=el('div','row');r2.append(tb,fix);vw.append(r2,tout);}
+      const tg=el('button','linkbtn',exact?'Обрати з варіантів':'Маю точний вимір (рулетка)');tg.type='button';tg.onclick=()=>{exact=!exact;fillVal();};vw.append(tg);}
+    vw.append(el('p','note',R.norm));};
+  ts.onchange=()=>{exact=false;fillVal();};fillVal();
+  const nl=el('label',null,'Коментар (необов\'язково)');nl.htmlFor='fNote';const ni=el('input');ni.type='text';ni.id='fNote';ni.maxLength=200;ni.placeholder='напр. біля входу в аптеку';
+  f.append(tl,ts,vw,nl,ni);
+  const msg=el('p','note');const row=el('div','row');const ok=el('button','btn pri','Зберегти точку');ok.type='submit';const cn=el('button','btn','Скасувати');cn.type='button';cn.onclick=closePop;row.append(ok,cn);f.append(row,msg);
+  f.onsubmit=async e=>{e.preventDefault();const R=RULES[ts.value];let value,est=false;
+    if(!R.opts&&exact){value=$('fNum').value;}else{const c=f.querySelector('input[name=fVal]:checked');if(!c){msg.textContent='Обери варіант.';return;}value=c.value;est=!R.opts;}
+    ok.disabled=true;msg.textContent='Зберігаю…';
+    try{const[lat,lng]=toLL(draft.x,draft.y);
+      await Store.add({lat:+lat.toFixed(6),lng:+lng.toFixed(6),type:ts.value,value:String(value),est,note:ni.value.trim().slice(0,200)},blob);
+      closePop();hint('Точку збережено. Вона неперевірена, доки її не підтвердять.');setTimeout(()=>hint(''),2600);
+    }catch(err){ok.disabled=false;msg.textContent='Не вдалося зберегти. Перевір інтернет і спробуй ще раз.';}};
+  pop.append(xb,h,f);pop.hidden=false;
+}
+
+// ================= список і статистика =================
+function renderList(){
+  const pts=allPts(),c={g:0,y:0,o:0,r:0};const ul=$('list');ul.replaceChildren();
+  const sorted=pts.map(p=>({p,l:level(p,prof)})).sort((a,b)=>LV[b.l]-LV[a.l]);
+  for(const{p,l}of sorted){c[l]++;const li=el('li');const b=el('button');b.append(el('span','dot '+(isVerified(p)?'d-'+l:'unv')),el('span','t',`${RULES[p.type].l} · ${desc(p)}${isVerified(p)?'':' · неперевірена'}${p.demo?' · демо':''}`));b.onclick=()=>{const[x,y]=toXY(p.lat,p.lng);view.cx=x;view.cy=y-(W<761?H*0.2/Math.max(view.s,1.6):0);view.s=Math.max(view.s,1.6);if(W>=761)view.cx-=200/view.s;clampView();draw();showPoint(p);};li.append(b);ul.append(li);}
+  if(!pts.length)ul.append(el('li','note','Поки що жодної точки. Обери «+ Бар\'єр» і торкнись місця на карті.'));
+  for(const k in c)$('s'+k.toUpperCase()).textContent=c[k];
+}
+function refresh(){renderList();if(A!=null&&B!=null)compute();else draw();}
+
+// ================= режими, профілі =================
+function setMode(m){mode=m;$('mRoute').setAttribute('aria-pressed',m==='route');$('mAdd').setAttribute('aria-pressed',m==='add');$('routeCard').hidden=m!=='route';$('addCard').hidden=m!=='add';cv.classList.toggle('pick',m==='add');
+  if(m==='add'){const c=$('addCard');c.replaceChildren();if(canWrite){c.append(el('p',null,'Торкнись місця на карті, де є бар\'єр. Далі: фото і одне просте запитання, колір система визначить сама.'),el('p','note','Порада: стоїш поруч із бар\'єром? Натисни 📍 праворуч, і точка стане там, де ти.'));hint('Торкнись місця бар\'єру');}else{c.append(el('p',null,'Додавати точки можуть учасники пілоту, яких запросила авторка проєкту.'),el('p','note','Ти можеш будувати маршрути і переглядати всі зібрані точки.'));hint('');}}
+  else{closePop();updateAB();}}
+$('mRoute').onclick=()=>setMode('route');$('mAdd').onclick=()=>setMode('add');
+const pr=$('profiles');for(const[k,v]of Object.entries(PROFILES)){const b=el('button','chip');b.type='button';b.dataset.k=k;b.setAttribute('aria-pressed',k===prof);b.append(el('span',null,v.i),document.createTextNode(v.n));b.querySelector('span').setAttribute('aria-hidden','true');b.onclick=()=>{prof=k;for(const c of pr.children)c.setAttribute('aria-pressed',c.dataset.k===k);refresh();};pr.append(b);}
+$('swap').onclick=()=>{[A,B]=[B,A];updateAB();compute();};
+$('clear').onclick=()=>{A=B=null;route=null;$('result').hidden=true;updateAB();draw();};
+$('rowA').onclick=()=>{if(A!=null){view.cx=X[A];view.cy=Y[A];draw();}};$('rowB').onclick=()=>{if(B!=null){view.cx=X[B];view.cy=Y[B];draw();}};
+function runDemo(){
+  if(!D)return;if(showDemo){showDemo=false;A=B=null;route=null;$('result').hidden=true;updateAB();refresh();setDemoBtns();return;}
+  if(!demo)buildDemo();if(!demo)return;showDemo=true;setMode('route');prof='wheel';for(const c of pr.children)c.setAttribute('aria-pressed',c.dataset.k===prof);
+  A=demo.a;B=demo.b;updateAB();refresh();fitRoute();setDemoBtns();
+  $('onb').hidden=true;if(W<761){$('panel').classList.remove('open');}setTimeout(()=>$('routeCard').scrollIntoView({block:'start',behavior:'smooth'}),50);
+  hint('Демо: маршрут для крісла оминає червоний бордюр');setTimeout(()=>hint(''),3500);
+}
+function setDemoBtns(){$('demoBtn').textContent=showDemo?'■ Прибрати демо':'▶ Показати демо';$('demoBtn2').textContent=showDemo?'■ Прибрати демо':'▶ Демо-сценарій';}
+function fitRoute(){const ns=[A,B];if(route&&route.r)ns.push(...route.r.nodes);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const n of ns){if(n==null)continue;x0=Math.min(x0,X[n]);x1=Math.max(x1,X[n]);y0=Math.min(y0,Y[n]);y1=Math.max(y1,Y[n]);}
+  const narrow=W<761,aw=narrow?W:W-430,ah=narrow?H*0.5:H;view.s=Math.min(aw/(x1-x0+160),ah/(y1-y0+160));view.cx=(x0+x1)/2-(narrow?0:215/view.s);view.cy=(y0+y1)/2-(narrow?H*0.24/view.s:0);clampView();draw();}
+$('demoBtn').onclick=runDemo;$('demoBtn2').onclick=runDemo;
+$('onbClose').onclick=()=>{$('onb').hidden=true;try{localStorage.setItem('dt_onb','1');}catch(e){}};
+try{if(localStorage.getItem('dt_onb'))$('onb').hidden=true;}catch(e){}
+$('panelBody').append(...$('extras').children);
+$('sheetBtn').onclick=()=>{const o=$('panel').classList.toggle('open');$('sheetBtn').setAttribute('aria-expanded',o);$('sheetBtn').textContent=o?'Менше':'Більше';};
+addEventListener('keydown',e=>{if(e.key==='Escape')closePop();});
+
+// ================= експорт =================
+function geojson(){return JSON.stringify({type:'FeatureCollection',features:points.map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lng,p.lat]},properties:{type:p.type,type_label:RULES[p.type].l,value:p.value,estimated:!!p.est,note:p.note||'',created:p.created?new Date(p.created).toISOString().slice(0,10):'',verified:isVerified(p),confirmations:others(p),level_all:level(p,'all'),level_wheel:level(p,'wheel'),level_stroller:level(p,'stroller'),level_vision:level(p,'vision'),level_elder:level(p,'elder')}}))});}
+$('copyGeo').onclick=async()=>{try{await navigator.clipboard.writeText(geojson());$('copyGeo').textContent='Скопійовано ✓';}catch(e){$('copyGeo').textContent='Не вдалося скопіювати';}setTimeout(()=>$('copyGeo').textContent='Копіювати GeoJSON',2000);};
+$('dlGeo').hidden=false;$('dlGeo').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([geojson()],{type:'application/geo+json'}));a.download='dostupnyi-ternopil.geojson';document.body.append(a);a.click();a.remove();};
+
+// ================= сховище: Supabase або цей браузер =================
+const CFG=window.DT_CONFIG||{};
+const DEV=(()=>{try{let d=localStorage.getItem('dt_device');if(!d){d=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem('dt_device',d);}return d;}catch(e){return 'anon-'+Math.random().toString(36).slice(2);}})();
+const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
+const Store={
+  remote:!!(CFG.supabaseUrl&&CFG.supabaseAnonKey&&/^https:\/\/[\w.-]+$/.test(CFG.supabaseUrl.replace(/\/$/,''))),
+  base:(CFG.supabaseUrl||'').replace(/\/$/,''),
+  h(extra){return Object.assign({apikey:CFG.supabaseAnonKey,Authorization:'Bearer '+CFG.supabaseAnonKey},extra||{});},
+  async api(path,opt){const r=await fetch(this.base+path,Object.assign({},opt,{headers:this.h(opt&&opt.headers)}));if(!r.ok&&r.status!==409)throw new Error('http '+r.status);const t=await r.text();try{return t?JSON.parse(t):null;}catch(e){return null;}},
+  local(){try{return{pts:JSON.parse(localStorage.getItem('dt_points')||'[]'),votes:JSON.parse(localStorage.getItem('dt_votes')||'[]')};}catch(e){return{pts:[],votes:[]};}},
+  saveLocal(d){localStorage.setItem('dt_points',JSON.stringify(d.pts));localStorage.setItem('dt_votes',JSON.stringify(d.votes));},
+  async load(){
+    let pts,votes;
+    if(this.remote){[pts,votes]=await Promise.all([this.api('/rest/v1/barriers?select=*&resolved=eq.false&order=created_at.asc&limit=3000'),this.api('/rest/v1/votes?select=point_id,device,kind&limit=20000')]);
+      pts=(pts||[]).map(v=>({id:String(v.id),lat:+v.lat,lng:+v.lng,type:String(v.type),value:String(v.value??''),est:!!v.est,note:String(v.note||''),photo:String(v.photo||''),created:Date.parse(v.created_at)||0,author:String(v.device||''),verified:!!v.verified,resolved:!!v.resolved}));}
+    else{const d=this.local();pts=d.pts;votes=d.votes;}
+    const by=new Map(pts.map(p=>[p.id,Object.assign(p,{confirms:{},fixedBy:{}})]));
+    for(const v of votes||[]){const p=by.get(String(v.point_id));if(!p)continue;(v.kind==='fixed'?p.fixedBy:p.confirms)[String(v.device)]=1;}
+    return pts.filter(p=>RULES[p.type]&&isFinite(p.lat)&&isFinite(p.lng));
+  },
+  async add(p,blob){
+    if(this.remote){let photo='';
+      if(blob){const name=`${Date.now()}-${Math.random().toString(36).slice(2,10)}.jpg`;await this.api('/storage/v1/object/photos/'+name,{method:'POST',body:blob,headers:{'Content-Type':'image/jpeg'}});photo=name;}
+      await this.api('/rest/v1/barriers',{method:'POST',body:JSON.stringify(Object.assign({},p,{photo,device:DEV})),headers:{'Content-Type':'application/json',Prefer:'return=minimal'}});}
+    else{const d=this.local();let photo='';if(blob)photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob);});
+      d.pts.push(Object.assign({},p,{id:'l'+Date.now().toString(36),photo,created:Date.now(),author:DEV,verified:false,resolved:false}));
+      try{this.saveLocal(d);}catch(e){d.pts[d.pts.length-1].photo='';this.saveLocal(d);}}
+    await reload();
+  },
+  async vote(id,kind){
+    if(this.remote)await this.api('/rest/v1/votes',{method:'POST',body:JSON.stringify({point_id:id,device:DEV,kind}),headers:{'Content-Type':'application/json',Prefer:'return=minimal'}});
+    else{const d=this.local();d.votes.push({point_id:id,device:DEV,kind});this.saveLocal(d);}
+    await reload();
+  },
+  async remove(id){const d=this.local();d.pts=d.pts.filter(p=>p.id!==id);this.saveLocal(d);await reload();},
+  photoUrl(p){if(!p.photo)return'';if(this.remote)return /^[\w.-]+$/.test(p.photo)?`${this.base}/storage/v1/object/public/photos/${p.photo}`:'';return /^data:image\/(jpeg|png|webp);base64,/.test(p.photo)?p.photo:'';}
+};
+let loading=false;
+async function reload(){if(loading)return;loading=true;try{points=await Store.load();$('dbStatus').textContent=Store.remote?`Спільна база підключена · точок: ${points.length}. Оновлюється кожні 30 секунд.`:'Тестовий режим: точки зберігаються лише в цьому браузері. Щоб їх бачили всі, підключи Supabase (див. README).';}
+  catch(e){$('dbStatus').textContent='Не вдалося оновити точки. Перевір інтернет.';}loading=false;refresh();}
+setInterval(()=>{if(!document.hidden)reload();},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload();});
+
+// ================= геолокація і супровід =================
+let myPos=null,watchId=null,guide=false;const spoken=new Set();
+function onPos(pos){const[x,y]=toXY(pos.coords.latitude,pos.coords.longitude);myPos={x,y,acc:pos.coords.accuracy};draw();if(guide)checkNear();}
+function locate(then){if(!navigator.geolocation){hint('Цей браузер не дає геолокацію');return;}
+  hint('Визначаю, де ти…');navigator.geolocation.getCurrentPosition(p=>{onPos(p);hint('');const w=(D.bbox.e-D.bbox.w)*mLon,h=(D.bbox.n-D.bbox.s)*mLat;
+    if(myPos.x<0||myPos.y<0||myPos.x>w||myPos.y>h){hint('Ти поза пілотною зоною центру');setTimeout(()=>hint(''),2500);return;}
+    view.cx=myPos.x;view.cy=myPos.y-(W<761?H*0.2/Math.max(view.s,1.8):0);view.s=Math.max(view.s,1.8);clampView();draw();if(then)then();},
+  ()=>{hint('Не вдалося визначити місце. Дозволь доступ до геолокації.');setTimeout(()=>hint(''),3000);},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});}
+$('zloc').onclick=()=>locate(()=>{if(mode==='add')openForm(myPos.x,myPos.y);});
+$('useMe').onclick=()=>locate(()=>{const n=nearestNode(myPos.x,myPos.y);if(n<0)return;A=n;if(B===A)B=null;updateAB();compute();});
+function checkNear(){if(!myPos)return;for(const p of allPts()){const l=level(p,prof);if(l==='g'||spoken.has(p.id))continue;const[x,y]=toXY(p.lat,p.lng);const d=Math.hypot(x-myPos.x,y-myPos.y);
+  if(d<30){spoken.add(p.id);const t=`${isVerified(p)?'Увага':'Можливо'}: за ${Math.max(5,Math.round(d/5)*5)} метрів ${RULES[p.type].say}`;speak(t);try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}hint(t);setTimeout(()=>hint(''),4000);}}}
+$('guideBtn').onclick=()=>{guide=!guide;$('guideBtn').setAttribute('aria-pressed',guide);$('guideBtn').textContent=guide?'■ Зупинити супровід':'🔊 Супровід у дорозі';
+  if(guide){spoken.clear();if(navigator.geolocation)watchId=navigator.geolocation.watchPosition(onPos,()=>hint('Немає геолокації'),{enableHighAccuracy:true,maximumAge:3000});speak('Супровід увімкнено. Я попереджу про бар\'єри поруч.');}
+  else{if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;}};
+
+// ================= старт =================
+addEventListener('resize',resize);resize();
+updateAB();renderList();
+loadMap().then(()=>{renderList();reload();}).catch(()=>hint('Не вдалося завантажити карту. Онови сторінку.'));
+}
+</script>
+</body>
+</html>
