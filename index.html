@@ -122,7 +122,7 @@ ol.dir li .m{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nu
   <div class="body" id="panelBody">
     <div class="onb" id="onb">
       <b>Як користуватися</b>
-      <ol><li>Оберіть, для кого маршрут: крісло, візок, порушення зору…</li><li>Торкніться карти два рази: спершу місце старту, потім куди йдете. Або введіть назви вулиць. Маршрут оминатиме бар'єри.</li><li>Бачите проблему? «+ Бар'єр» → торкніться місця → фото й одне запитання. Наскільки це складно, програма визначить сама.</li></ol>
+      <ol><li>Оберіть, для кого маршрут: крісло, візок, порушення зору…</li><li>Торкніться карти два рази: спершу де Ви зараз, потім куди Вам потрібно. Або введіть назви вулиць. Маршрут оминатиме бар'єри.</li><li>Бачите проблему? «+ Бар'єр» → торкніться місця → фото й одне запитання. Наскільки це складно, програма визначить сама.</li></ol>
       <div class="row"><button class="btn pri" id="demoBtn">▶ Показати демо</button><button class="btn" id="onbClose">Зрозуміло</button></div>
     </div>
     <div class="lbl" id="profLbl">Для кого прокладаємо маршрут</div>
@@ -132,7 +132,7 @@ ol.dir li .m{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nu
       <button id="mAdd" aria-pressed="false">+ Бар'єр</button>
     </div>
     <div id="routeCard" class="card">
-      <p class="abhelp">Торкніться карти (старт, потім куди йдете) або введіть вулицю.</p>
+      <p class="abhelp">Торкніться карти (спершу де Ви зараз, потім куди Вам потрібно) або введіть вулицю.</p>
       <div class="ab">
         <div class="abrow" id="rowA"><span class="pin pa" aria-hidden="true">А</span><label class="sr" for="inA">Звідки (точка А): вулиця</label><input id="inA" list="streetList" autocomplete="off" enterkeyhint="next" placeholder="Звідки: вулиця"><button class="btn" id="useMe" type="button" aria-label="Старт: моє місце">📍 Де я</button></div>
         <div class="abrow" id="rowB"><span class="pin pb" aria-hidden="true">Б</span><label class="sr" for="inB">Куди (точка Б): вулиця</label><input id="inB" list="streetList" autocomplete="off" enterkeyhint="go" placeholder="Куди: вулиця"></div>
@@ -172,7 +172,7 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
     <div class="lbl" style="margin-top:0">Що означають кольори на карті</div>
     <div class="legend">
       <div><span class="dot d-g"></span>Зелена: у нормі за будівельними нормами</div>
-      <div><span class="dot d-y"></span>Жовта: незручно, але можна пройти самостійно</div>
+      <div><span class="dot d-y"></span>Жовта: незручно, але можна подолати самостійно</div>
       <div><span class="dot d-o">!</span>Оранжева зі знаком «!»: важко, потрібна допомога або є ризик падіння</div>
       <div><span class="dot d-r">✕</span>Червона з хрестиком: непрохідно, маршрут оминає це місце</div>
       <div><span class="dot unv"></span>Бліда з пунктиром: ще не перевірена (потрібні 2 підтвердження інших людей)</div>
@@ -267,7 +267,7 @@ const RULES={
  ramp:{l:'Ухил / пандус',u:'%',norm:'поздовжній ухил шляху не більше 5% (1:20)',max:30,th:{wheel:[5,8,12],stroller:[8,12,16],elder:[5,8,12],vision:null},say:'крутий ухил',q:[['Ледь помітний, як звичайний тротуар',4],['Помітний, але візок сам не котиться',7],['Крутий: треба триматися або пригальмовувати',10],['Дуже крутий: самостійно не заїхати',14]]},
  curb:{l:'Бордюр без пониження',u:'см',norm:'на переходах бордюр має бути понижений до рівня дороги',max:40,th:{wheel:[2,4,7],stroller:[4,8,15],elder:[2,5,15],vision:null},say:'високий бордюр',q:[['Майже рівно, колесо перекочується (до 2 см)',1.5],['Як сірникова коробка (2–4 см)',3],['Як смартфон, поставлений на бік (~7 см)',6],['Як звичайна сходинка (10 см і вище)',12]]},
  hole:{l:'Яма / вибоїна',u:'см',norm:'покриття шляху рівне, без ям і перепадів',max:50,th:{wheel:[1,3,6],stroller:[2,4,8],elder:[1,3,6],vision:[1,2,3]},say:'яма на тротуарі',q:[['Неглибока, до 1 см',1],['Як палець завглибшки (2–3 см)',2.5],['Як долоня завширшки (5–6 см)',5],['Глибока: колесо провалиться',9]]},
- width:{l:'Вузький прохід',u:'м',inv:1,norm:'ширина шляху не менше 1,8 м, щоб розминулися два крісла',max:20,th:{wheel:[1.8,1.2,0.9],stroller:[1.2,0.9,0.7],elder:[1.2,0.9,0.6],vision:[1.2,0.9,0.6]},say:'вузький прохід',q:[['Широко: розминуться двоє з візками',2],['Пройде одна людина з візком',1.3],['Тісно: доводиться протискатися',0.95],['З візком чи кріслом не пройти',0.7]]},
+ width:{l:'Вузький прохід',u:'м',inv:1,norm:'ширина шляху не менше 1,8 м, щоб розминулися два крісла',max:20,th:{wheel:[1.8,1.2,0.9],stroller:[1.2,0.9,0.7],elder:[1.2,0.9,0.6],vision:[1.2,0.9,0.6]},say:'вузький прохід',q:[['Широко: розминуться двоє з візками',2],['Поміститься одна людина з візком',1.3],['Тісно: доводиться протискатися',0.95],['Візок чи крісло не проїде',0.7]]},
  surface:{l:'Покриття',opts:{good:'Рівне',cobble:'Бруківка',broken:'Розбите'},norm:'тверде, рівне, неслизьке покриття',map:{good:{},cobble:{wheel:'o',stroller:'y',elder:'y'},broken:{wheel:'r',stroller:'o',vision:'o',elder:'o'}},say:'нерівне покриття'},
  tactile:{l:'Тактильна плитка',opts:{damaged:'Пошкоджена',missing:'Відсутня біля переходу'},norm:'перед переходом має бути попереджувальна тактильна смуга',map:{damaged:{vision:'y'},missing:{vision:'o'}},say:'немає тактильної плитки'},
  steps:{l:'Сходи без пандуса',opts:{yes:'Так'},norm:'поруч зі сходами має бути пандус або інший шлях для крісла',map:{yes:{wheel:'r',stroller:'o',vision:'y',elder:'y'}},say:'сходи без пандуса'},
@@ -517,7 +517,7 @@ function updateAB(){
   const v=(n,lab)=>n==null?'':(lab||streetOf(n)||'Точка на карті');const a=$('inA'),b=$('inB');
   if(document.activeElement!==a)a.value=v(A,labA);if(document.activeElement!==b)b.value=v(B,labB);
   $('swap').disabled=!(A!=null&&B!=null);$('clear').disabled=A==null&&B==null;
-  if(mode==='route'&&!nav)hint(A==null?'Торкніться карти: звідки йдете':B==null?'Тепер торкніться карти: куди йдете':'',0,true);
+  if(mode==='route'&&!nav)hint(A==null?'Торкніться карти: де Ви зараз':B==null?'Тепер торкніться карти: куди Вам потрібно':'',0,true);
 }
 const PEN_U={g:1,y:1.25,o:2,r:5};
 function edgeLevels(){
@@ -581,7 +581,7 @@ function compute(){
     let worst=null;flatR.es.forEach((e,i)=>{const g=gradeDir(e,flatR.nodes[i]);const l=slopeLevelFor(g,prof);if(l&&(!worst||l>worst.l||(l===worst.l&&Math.abs(g)>Math.abs(worst.g))))worst={g,e,l};});
     const where=worst?wayName(worst.e):'';
     const p=el('p','note',`⛰ Маршрут довший на ${fmtM(r.len-flatR.len)}, бо оминає ${worst&&worst.g<0?'крутий спуск':'крутий підйом'}${worst?` (~${Math.round(Math.abs(worst.g))}%)`:''}${where&&!/доріжка|проїзд/.test(where)?': '+where:''}. Для профілю «${PROFILES[prof].n}» це ${worst?LNAME[LVN[worst.l]]:'важко'}.`);
-    const b2=el('button','linkbtn','Все одно йти коротшим шляхом, з ухилом');b2.id='slopeOpt';b2.onclick=()=>{terrainOn=false;$('terrainChk').checked=false;compute();};box.append(p,b2);
+    const b2=el('button','linkbtn','Все одно прокласти коротший шлях, з ухилом');b2.id='slopeOpt';b2.onclick=()=>{terrainOn=false;$('terrainChk').checked=false;compute();};box.append(p,b2);
   }else if(G&&!terrainOn){const b3=el('button','linkbtn','⛰ Оминати круті ділянки');b3.id='slopeOpt';b3.onclick=()=>{terrainOn=true;$('terrainChk').checked=true;compute();};box.append(b3);}
   if(base&&detour>8)box.append(el('p','note',`Найкоротший шлях (${fmtM(base.len)}, сіра пунктирна лінія) має бар'єри або сходи, тому маршрут веде в обхід (+${fmtM(detour)}).`));
   const ol=el('ol','dir');ol.setAttribute('aria-label','Покроковий маршрут');
@@ -610,7 +610,7 @@ function directions(r,levelOf,why){
     const verb=gi===0?'Рушайте':tw[0]==='прямо'?'Далі прямо':'Поверніть '+tw[0];
     const GEN={'пішохідна доріжка':['пішохідною доріжкою','на пішохідну доріжку'],'проїзд':['проїздом','у проїзд'],'сходи':['сходами','на сходи']};
     const gen=GEN[g.nm];const how=gen?(verb.startsWith('Поверніть')?' '+gen[1]:' '+gen[0]):': '+g.nm;
-    const txt=g.nm==='пішохідний перехід'?(gi===0?'Перейдіть дорогу пішохідним переходом':`${tw[0]==='прямо'?'Перейдіть':'Поверніть '+tw[0]+' і перейдіть'} дорогу пішохідним переходом`):verb+how;
+    const txt=g.nm==='пішохідний перехід'?(gi===0?'Перетніть дорогу пішохідним переходом':`${tw[0]==='прямо'?'Перетніть':'Поверніть '+tw[0]+' і перетніть'} дорогу пішохідним переходом`):verb+how;
     if(len>=6||g.nm==='пішохідний перехід'||g.nm==='сходи')out.push({kind:'turn',at:cum[g.es[0]],turn:gi===0?'start':tw[0],ic:gi===0?'●':tw[1],txt,m:fmtM(len),say:`${txt}, ${fmtM(len).replace('км','кілометра').replace(' м',' метрів')}`});
     if(G){let dz=0,L=0,mx=0;for(const i of g.es){const e=r.es[i],gr=gradeDir(e,r.nodes[i]);dz+=gr/100*edges[e].len;L+=edges[e].len;if(Math.abs(gr)>Math.abs(mx))mx=gr;}
       const avg=L?dz/L*100:0,useG=Math.abs(avg)>=4?avg:0,sl=useG?slopeLevelFor(useG,prof):0;
