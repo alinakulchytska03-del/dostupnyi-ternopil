@@ -411,14 +411,14 @@ async function loadTerrain(){
     const px=(fx,fy)=>{const X0=Math.floor(fx),Y0=Math.floor(fy);const t=tiles.get(Math.floor(X0/256)+','+Math.floor(Y0/256));if(!t)return NaN;const i=((Y0%256)*256+(X0%256))*4;return t[i]*256+t[i+1]+t[i+2]/256-32768;};
     const elev=(x,y)=>{const[lat,lng]=toLL(x,y);const fx=tx(lng)*256-0.5,fy=ty(lat)*256-0.5,ix=Math.floor(fx),iy=Math.floor(fy),dx=fx-ix,dy=fy-iy;
       return px(ix,iy)*(1-dx)*(1-dy)+px(ix+1,iy)*dx*(1-dy)+px(ix,iy+1)*(1-dx)*dy+px(ix+1,iy+1)*dx*dy;};
-    // згладжування: середнє по колу ~30 м, щоб прибрати дахи й дерева з супутникової моделі
-    const RING=[[0,0]];for(const r of [12,24])for(let k=0;k<8;k++)RING.push([r*Math.cos(k*Math.PI/4),r*Math.sin(k*Math.PI/4)]);
+    // згладжування: середнє по колу ~55 м, щоб прибрати дахи й дерева з супутникової моделі
+    const RING=[[0,0]];for(const r of [18,36,55])for(let k=0;k<8;k++)RING.push([r*Math.cos(k*Math.PI/4),r*Math.sin(k*Math.PI/4)]);
     const sm=(x,y)=>{let s=0,c=0;for(const[dx,dy]of RING){const v=elev(x+dx,y+dy);if(isFinite(v)){s+=v;c++;}}return c?s/c:NaN;};
     Z=new Float32Array(X.length);for(let i=0;i<X.length;i++)Z[i]=sm(X[i],Y[i]);
     G=new Float32Array(edges.length);
-    // ухил рахуємо на базі 80 м уздовж напрямку відрізка: так видно лише тривалі підйоми
+    // ухил рахуємо на базі 120 м уздовж напрямку відрізка: так видно лише тривалі підйоми
     edges.forEach((e,i)=>{const ux=(X[e.b]-X[e.a])/(e.len||1),uy=(Y[e.b]-Y[e.a])/(e.len||1),mx=(X[e.a]+X[e.b])/2,my=(Y[e.a]+Y[e.b])/2;
-      const g=(sm(mx+ux*40,my+uy*40)-sm(mx-ux*40,my-uy*40))/80;G[i]=isFinite(g)?Math.max(-0.25,Math.min(0.25,g))*100:0;});
+      const g=(sm(mx+ux*60,my+uy*60)-sm(mx-ux*60,my-uy*60))/120;G[i]=isFinite(g)?Math.max(-0.25,Math.min(0.25,g))*100:0;});
     const L=[new Path2D(),new Path2D(),new Path2D()];
     edges.forEach((e,i)=>{if(e.st)return;const l=slopeLevelFor(Math.abs(G[i]),'wheel');if(l){L[l-1].moveTo(X[e.a],Y[e.a]);L[l-1].lineTo(X[e.b],Y[e.b]);}});
     slopeLayer=L;terrainMsg='';$('terrainNote').textContent='Рельєф: супутникові дані висот (~30 м точності). Короткі круті місця все одно варто позначати точками.';
