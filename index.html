@@ -45,6 +45,7 @@ button{cursor:pointer}
 .navbot{position:fixed;z-index:8;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center}
 .navbot .rem{flex:1}.navbot .rem b{font:700 20px/1.1 Unbounded,Onest,sans-serif}.navbot .rem span{display:block;color:var(--mut);font-size:13px}
 @media(min-width:761px){.navtop{left:auto;right:80px;width:420px}.navbot{left:auto;right:80px;width:420px;bottom:16px;border-radius:16px;border:1px solid var(--line)}}
+.navtop[hidden],.navbot[hidden]{display:none}
 .navon .panel,.navon .zoom #zhome{display:none}
 .navon .zoom{top:calc(max(12px,env(safe-area-inset-top)) + 96px)}
 .navon .attr{display:none}
@@ -154,7 +155,13 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
       <div><span class="dot d-o"></span>Важко: потрібна допомога або є ризик падіння</div>
       <div><span class="dot d-r"></span>Непрохідно: маршрут оминає це місце</div>
       <div><span class="dot unv"></span>Бліда точка: ще не перевірена (потрібні 2 підтвердження інших людей або модератор)</div>
+      <div><span class="ln" style="background:var(--y)"></span>Ухил вулиці 5–8%</div>
+      <div><span class="ln" style="background:var(--o)"></span>Ухил 8–10%</div>
+      <div><span class="ln" style="background:var(--r)"></span>Ухил понад 10%</div>
     </div>
+    <label class="sw"><input type="checkbox" id="terrainChk" checked> ⛰ Оминати круті підйоми і спуски в маршруті</label>
+    <label class="sw"><input type="checkbox" id="slopeChk" checked> Показувати ухили вулиць на карті</label>
+    <p class="note" id="terrainNote">Завантажую рельєф…</p>
     <div class="stats" aria-label="Кількість точок за кольором">
       <div><b id="sG">0</b><span>норма</span></div><div><b id="sY">0</b><span>жовті</span></div><div><b id="sO">0</b><span>оранжеві</span></div><div><b id="sR">0</b><span>червоні</span></div>
     </div>
@@ -187,6 +194,7 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
 .linkbtn{background:none;border:0;color:var(--route);padding:8px 0;min-height:40px;font-size:14px;text-decoration:underline}
 .onb{background:linear-gradient(135deg,#1f2a33,#1a2026);border:1px solid #2f3c46;border-radius:16px;padding:14px;margin-bottom:12px}
 .onb ol{margin:6px 0 0;padding-left:20px;font-size:14px}.onb li{margin:4px 0}
+.ln{width:22px;height:5px;border-radius:3px;flex:none}
 .dot.unv{background:transparent;box-shadow:none;border:2.5px dashed var(--o);opacity:.9}
 .photo{width:100%;border-radius:12px;margin-top:8px;display:block}
 .pop{position:fixed;z-index:6;left:50%;bottom:24px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.5);max-height:70vh;overflow:auto}
@@ -329,6 +337,7 @@ function paint(){
   ctx.strokeStyle='#2a3137';ctx.lineWidth=Math.max(px(2),5);ctx.stroke(R.minor);
   ctx.strokeStyle='#5b6b76';ctx.lineWidth=Math.max(px(1.3),1.7);ctx.stroke(R.foot);
   ctx.setLineDash([px(2),px(3)]);ctx.strokeStyle='#8a7a5c';ctx.lineWidth=Math.max(px(2.2),2.5);ctx.stroke(R.steps);ctx.setLineDash([]);
+  if(slopeLayer&&showSlopes){const sc=['rgba(255,210,63,.75)','rgba(255,138,42,.85)','rgba(255,79,79,.9)'];slopeLayer.forEach((pp,i)=>{ctx.strokeStyle=sc[i];ctx.lineWidth=Math.max(px(3),3);ctx.stroke(pp);});}
   // маршрут
   if(route){
     if(route.base){ctx.setLineDash([px(4),px(7)]);ctx.strokeStyle='rgba(200,210,216,.55)';ctx.lineWidth=px(4);ctx.stroke(route.basePath);ctx.setLineDash([]);}
@@ -384,6 +393,35 @@ function tap(px,py){
   updateAB();compute();
 }
 
+// ================= рельєф =================
+let Z=null,G=null,terrainOn=true,slopeLayer=null,terrainMsg='Завантажую рельєф…';
+// пороги ухилу вулиці, %: [жовтий від, оранжевий від, червоний від] окремо вгору і вниз
+const SLOPE={wheel:{up:[5,8,10],dn:[6,9,12]},stroller:{up:[7,10,14],dn:[8,12,16]},elder:{up:[5,8,11],dn:[6,9,12]},vision:{up:[12,99,99],dn:[10,99,99]}};
+const SPEN={g:1,y:1.4,o:2.5,r:6};
+function slopeLevelFor(g,pr){if(pr==='all')return Math.max(...PK.map(k=>slopeLevelFor(g,k)));const t=SLOPE[pr][g>=0?'up':'dn'],a=Math.abs(g);return a>=t[2]?3:a>=t[1]?2:a>=t[0]?1:0;}
+function gradeDir(e,u){const E=edges[e];return E.a===u?G[e]:-G[e];}
+async function loadTerrain(){
+  try{
+    const z=15,n=2**z,tx=lon=>(lon+180)/360*n,ty=lat=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;};
+    const x0=Math.floor(tx(D.bbox.w)),x1=Math.floor(tx(D.bbox.e)),y0=Math.floor(ty(D.bbox.n)),y1=Math.floor(ty(D.bbox.s));
+    const tiles=new Map();
+    await Promise.all([...Array((x1-x0+1)*(y1-y0+1)).keys()].map(async k=>{const x=x0+k%(x1-x0+1),y=y0+Math.floor(k/(x1-x0+1));
+      const img=new Image();img.crossOrigin='anonymous';img.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;await img.decode();
+      const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);tiles.set(x+','+y,g.getImageData(0,0,256,256).data);}));
+    const px=(fx,fy)=>{const X0=Math.floor(fx),Y0=Math.floor(fy);const t=tiles.get(Math.floor(X0/256)+','+Math.floor(Y0/256));if(!t)return NaN;const i=((Y0%256)*256+(X0%256))*4;return t[i]*256+t[i+1]+t[i+2]/256-32768;};
+    const elev=(x,y)=>{const[lat,lng]=toLL(x,y);const fx=tx(lng)*256-0.5,fy=ty(lat)*256-0.5,ix=Math.floor(fx),iy=Math.floor(fy),dx=fx-ix,dy=fy-iy;
+      return px(ix,iy)*(1-dx)*(1-dy)+px(ix+1,iy)*dx*(1-dy)+px(ix,iy+1)*(1-dx)*dy+px(ix+1,iy+1)*dx*dy;};
+    Z=new Float32Array(X.length);for(let i=0;i<X.length;i++)Z[i]=elev(X[i],Y[i]);
+    G=new Float32Array(edges.length);
+    edges.forEach((e,i)=>{let g;if(e.len>=40)g=(Z[e.b]-Z[e.a])/e.len;else{const ux=(X[e.b]-X[e.a])/(e.len||1),uy=(Y[e.b]-Y[e.a])/(e.len||1),mx=(X[e.a]+X[e.b])/2,my=(Y[e.a]+Y[e.b])/2;g=(elev(mx+ux*12,my+uy*12)-elev(mx-ux*12,my-uy*12))/24;}
+      G[i]=isFinite(g)?Math.max(-0.3,Math.min(0.3,g))*100:0;});
+    const L=[new Path2D(),new Path2D(),new Path2D()];
+    edges.forEach((e,i)=>{if(e.st)return;const l=slopeLevelFor(Math.abs(G[i]),'wheel');if(l){L[l-1].moveTo(X[e.a],Y[e.a]);L[l-1].lineTo(X[e.b],Y[e.b]);}});
+    slopeLayer=L;terrainMsg='';$('terrainNote').textContent='Рельєф: супутникові дані висот (~30 м точності). Короткі круті місця все одно варто позначати точками.';
+    if(A!=null&&B!=null)compute();else draw();
+  }catch(err){Z=G=null;$('terrainNote').textContent='Рельєф зараз недоступний, маршрути без урахування ухилів.';}
+}
+
 // ================= маршрут =================
 const PEN={g:1,y:1.6,o:4,r:Infinity};
 function streetOf(n){let nm=-1,best=0;for(const e of adj[n]){const E=edges[e];if(E.n>=0&&E.len>best){best=E.len;nm=E.n;}}if(nm>=0)return names[nm];let bd=70;for(const e of edgesNear(X[n],Y[n],70)){const E=edges[e];if(E.n<0||KIND[E.k]==='steps')continue;const d=segD(X[n],Y[n],E);if(d<bd){bd=d;nm=E.n;}}return nm>=0?'біля: '+names[nm]:'';}
@@ -404,7 +442,7 @@ function dijkstra(src,dst,cost){
   const n=X.length,dist=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),done=new Uint8Array(n);dist[src]=0;
   const h=[[0,src]];const push=v=>{h.push(v);let i=h.length-1;while(i>0){const j=(i-1)>>1;if(h[j][0]<=h[i][0])break;[h[i],h[j]]=[h[j],h[i]];i=j;}};
   const pop=()=>{const t=h[0],l=h.pop();if(h.length){h[0]=l;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<h.length&&h[a][0]<h[m][0])m=a;if(b<h.length&&h[b][0]<h[m][0])m=b;if(m===i)break;[h[i],h[m]]=[h[m],h[i]];i=m;}}return t;};
-  while(h.length){const[d,u]=pop();if(done[u])continue;done[u]=1;if(u===dst)break;for(const e of adj[u]){const c=cost(e);if(!isFinite(c))continue;const E=edges[e],v=E.a===u?E.b:E.a,nd=d+c;if(nd<dist[v]){dist[v]=nd;prev[v]=e;push([nd,v]);}}}
+  while(h.length){const[d,u]=pop();if(done[u])continue;done[u]=1;if(u===dst)break;for(const e of adj[u]){const c=cost(e,u);if(!isFinite(c))continue;const E=edges[e],v=E.a===u?E.b:E.a,nd=d+c;if(nd<dist[v]){dist[v]=nd;prev[v]=e;push([nd,v]);}}}
   if(!isFinite(dist[dst]))return null;
   const es=[];let cur=dst;while(cur!==src){const e=prev[cur];es.push(e);const E=edges[e];cur=E.a===cur?E.b:E.a;}es.reverse();
   const nodes=[src];for(const e of es){const E=edges[e],last=nodes[nodes.length-1];nodes.push(E.a===last?E.b:E.a);}
@@ -417,7 +455,9 @@ function compute(){
   if(A===B){$('result').hidden=false;$('result').replaceChildren(el('p','note','Старт і фініш збігаються. Обери іншу точку Б.'));draw();return;}
   const{lv,why,mult}=edgeLevels(),sl=stepsLevel();
   const levelOf=e=>Math.max(lv[e],edges[e].st?sl:0);
-  const r=dijkstra(A,B,e=>edges[e].len*Math.max(mult[e],edges[e].st?PEN[LVN[sl]]:1));
+  const sm=(e,u)=>G&&terrainOn?SPEN[LVN[slopeLevelFor(gradeDir(e,u),prof)]]:1;
+  const r=dijkstra(A,B,(e,u)=>edges[e].len*Math.max(mult[e],edges[e].st?PEN[LVN[sl]]:1,sm(e,u)));
+  const flatR=G&&terrainOn?dijkstra(A,B,e=>edges[e].len*Math.max(mult[e],edges[e].st?PEN[LVN[sl]]:1)):null;
   const base=dijkstra(A,B,e=>edges[e].len);
   const box=$('result');box.hidden=false;box.replaceChildren();
   if(!r){
@@ -426,6 +466,8 @@ function compute(){
     if(base)route={path:pathOf(base.nodes),base:null};draw();return;
   }
   route={path:pathOf(r.nodes),base:null,r};
+  // профіль ухилів уздовж маршруту
+  let climb=0,steep=null;if(G){r.es.forEach((e,i)=>{const g=gradeDir(e,r.nodes[i]);if(g>0)climb+=g/100*edges[e].len;const l=slopeLevelFor(g,prof);if(l&&(!steep||Math.abs(g)>Math.abs(steep.g)))steep={g,e};});}
   const detour=base?r.len-base.len:0;if(base&&detour>8){route.base=1;route.basePath=pathOf(base.nodes);}
   const mins=Math.max(1,Math.round(r.len/1000/PROFILES[prof].v*60));
   const t=el('div','big');t.append(el('b',null,fmtM(r.len)),el('small',null,`≈ ${mins} хв · ${PROFILES[prof].n.toLowerCase()}`));box.append(t);
@@ -434,7 +476,15 @@ function compute(){
   if(!cnt.y&&!cnt.o&&!cnt.r)tags.append(el('span','tag g','Без відомих бар\'єрів'));if(cnt.r)tags.append(el('span','tag r',`Неперевірених червоних: ${cnt.r}`));
   if(cnt.y)tags.append(el('span','tag y',`Незручних місць: ${cnt.y}`));if(cnt.o)tags.append(el('span','tag o',`Важких місць: ${cnt.o}`));
   if(base&&detour>8)tags.append(el('span','tag',`Обхід +${fmtM(detour)}`));
+  if(G)tags.append(el('span','tag',`Підйом ~${Math.round(climb)} м`));
+  if(steep)tags.append(el('span','tag '+LVN[slopeLevelFor(steep.g,prof)],`${steep.g>0?'Підйом':'Спуск'} до ${Math.round(Math.abs(steep.g))}%`));
   box.append(tags);
+  if(flatR&&r.len-flatR.len>8){
+    let worst=null;flatR.es.forEach((e,i)=>{const g=gradeDir(e,flatR.nodes[i]);const l=slopeLevelFor(g,prof);if(l&&(!worst||l>worst.l||(l===worst.l&&Math.abs(g)>Math.abs(worst.g))))worst={g,e,l};});
+    const where=worst?wayName(worst.e):'';
+    const p=el('p','note',`⛰ Маршрут довший на ${fmtM(r.len-flatR.len)}, бо оминає ${worst&&worst.g<0?'крутий спуск':'крутий підйом'}${worst?` (~${Math.round(Math.abs(worst.g))}%)`:''}${where&&!/доріжка|проїзд/.test(where)?' на: '+where:''}. Для профілю «${PROFILES[prof].n}» це ${worst?LNAME[LVN[worst.l]]:'важко'}.`);
+    const b2=el('button','linkbtn','Все одно йти коротшим шляхом, з ухилом');b2.onclick=()=>{terrainOn=false;$('terrainChk').checked=false;compute();};box.append(p,b2);
+  }else if(G&&!terrainOn){const b3=el('button','linkbtn','⛰ Оминати круті ділянки');b3.onclick=()=>{terrainOn=true;$('terrainChk').checked=true;compute();};box.append(b3);}
   if(base&&detour>8)box.append(el('p','note',`Найкоротший шлях (${fmtM(base.len)}, сіра пунктирна лінія) проходить через бар'єри або сходи, тому маршрут веде в обхід.`));
   const steps=directions(r,levelOf,why);route.steps=steps;
   const row=el('div','row');const nv=el('button','btn pri','🧭 Почати навігацію');nv.onclick=startNav;row.append(nv);const sp=el('button','btn','🔊 Прослухати маршрут');sp.setAttribute('aria-label','Прослухати маршрут вголос');sp.onclick=()=>speak(steps.map(s=>s.say).join('. '));if(!('speechSynthesis' in window))sp.hidden=true;row.append(sp);box.append(row);
@@ -459,6 +509,9 @@ function directions(r,levelOf,why){
     const verb=gi===0?'Рушайте':tw[0]==='прямо'?'Далі прямо':'Поверніть '+tw[0];
     const txt=g.nm==='пішохідний перехід'?(gi===0?'Перейдіть дорогу пішохідним переходом':`${tw[0]==='прямо'?'Перейдіть':'Поверніть '+tw[0]+' і перейдіть'} дорогу пішохідним переходом`):g.nm==='сходи'?`${verb}: сходи`:`${verb}: ${g.nm}`;
     if(len>=6||g.nm==='пішохідний перехід'||g.nm==='сходи')out.push({kind:'turn',at:cum[g.es[0]],turn:gi===0?'start':tw[0],ic:gi===0?'●':tw[1],txt,m:fmtM(len),say:`${txt}, ${fmtM(len).replace('км','кілометра').replace(' м',' метрів')}`});
+    if(G){let dz=0,L=0,mx=0;for(const i of g.es){const e=r.es[i],gr=gradeDir(e,r.nodes[i]);dz+=gr/100*edges[e].len;L+=edges[e].len;if(Math.abs(gr)>Math.abs(mx))mx=gr;}
+      const avg=L?dz/L*100:0,useG=Math.abs(avg)>=4?avg:0,sl=useG?slopeLevelFor(useG,prof):0;
+      if(sl&&L>=25){const up=useG>0;out.push({kind:'slope',at:cum[g.es[0]],turn:'slope',ic:up?'⬈':'⬊',cls:sl>=2?'warn':'',txt:`${up?'Підйом':'Спуск'} ~${Math.round(Math.abs(useG))}% на ${fmtM(L)}${sl>=2?`: ${LNAME[LVN[sl]]} для профілю «${PROFILES[prof].n}»`:''}`,m:'',say:`${up?'Попереду підйом':'Попереду спуск'}, приблизно ${Math.round(Math.abs(useG))} відсотків`});}}
     for(const i of g.es){const e=r.es[i];const l=levelOf(e);if(!l)continue;const p=why.get(e);const key=p?p.id:'st'+e;if(warned.has(key))continue;warned.add(key);
       const what=p?RULES[p.type].l.toLowerCase()+(p.type!=='steps'?' ('+desc(p).toLowerCase()+')':''):'сходи';
       const unv=p&&!isVerified(p);
@@ -646,9 +699,10 @@ $('guideBtn').onclick=()=>{guide=!guide;$('guideBtn').setAttribute('aria-pressed
   else{if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;}};
 
 // ================= навігація як у Waze =================
+let showSlopes=true;$('terrainChk').onchange=e=>{terrainOn=e.target.checked;if(A!=null&&B!=null)compute();};$('slopeChk').onchange=e=>{showSlopes=e.target.checked;draw();};
 let nav=null,wake=null,muted=false,sim=null;
 const say=t=>{if(!muted)speak(t);};
-const ARROW={start:'↑','прямо':'↑','трохи праворуч':'↗','трохи ліворуч':'↖','праворуч':'→','ліворуч':'←','розверніться':'↓'};
+const ARROW={slope:'⛰',start:'↑','прямо':'↑','трохи праворуч':'↗','трохи ліворуч':'↖','праворуч':'→','ліворуч':'←','розверніться':'↓'};
 function navBuild(){const r=route.r;const xs=r.nodes.map(n=>X[n]),ys=r.nodes.map(n=>Y[n]);const cum=[0];for(let i=1;i<xs.length;i++)cum.push(cum[i-1]+Math.hypot(xs[i]-xs[i-1],ys[i]-ys[i-1]));
   return{xs,ys,cum,total:cum[cum.length-1],steps:route.steps.filter(s=>s.kind),said:new Set(),off:0,prog:0,seg:0};}
 async function startNav(){
@@ -699,7 +753,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&nav&&!wak
 // ================= старт =================
 addEventListener('resize',resize);resize();
 updateAB();renderList();
-loadMap().then(()=>{renderList();reload();}).catch(()=>hint('Не вдалося завантажити карту. Онови сторінку.'));
+loadMap().then(()=>{renderList();reload();loadTerrain();}).catch(()=>hint('Не вдалося завантажити карту. Онови сторінку.'));
 }
 </script>
 </body>
