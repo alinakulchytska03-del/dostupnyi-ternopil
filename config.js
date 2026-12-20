@@ -1,7 +1,6 @@
 // Налаштування спільної бази точок (Supabase).
-// Поки поля порожні, карта працює в тестовому режимі: точки зберігаються лише в браузері того, хто їх додав.
-// Як заповнити, дивись README.md, крок 2.
+// Ключ "anon public" призначений для сайтів, його можна показувати. Ключ service_role сюди не вставляти ніколи.
 window.DT_CONFIG = {
-  supabaseUrl: "",      // напр. "https://abcdxyz.supabase.co"
-  supabaseAnonKey: ""   // ключ "anon public" (його можна показувати, він призначений для сайтів)
+  supabaseUrl: "https://smjvdqqwmfafdyhvgfrq.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNtanZkcXF3bWZhZmR5aHZnZnJxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3Njg5MzQsImV4cCI6MjExMzM0NDkzNH0.Ys9DEPws-zBDl3MDaGoLwaSFhLnVWNBVtajhIyLm5_c"
 };

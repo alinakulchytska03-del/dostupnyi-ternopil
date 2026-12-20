@@ -27,6 +27,10 @@ create table if not exists public.votes (
 );
 
 -- 3. Хто що може: усі читають і додають, змінювати й видаляти може лише модератор (через панель Supabase)
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.barriers to anon, authenticated;
+grant select, insert on public.votes    to anon, authenticated;
+
 alter table public.barriers enable row level security;
 alter table public.votes    enable row level security;
 
