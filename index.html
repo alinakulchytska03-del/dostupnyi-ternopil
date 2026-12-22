@@ -35,6 +35,15 @@ button{cursor:pointer}
 .mapchip .ln{background:none;border-top:3px dashed #b9a6ff;height:0;width:22px}
 .mapchip[aria-pressed=false]{opacity:.6}.mapchip[aria-pressed=false] .ln{border-top-color:var(--mut)}
 .mapchip[hidden]{display:none}
+.slopebar{position:fixed;z-index:2;right:max(70px,calc(env(safe-area-inset-right) + 70px));bottom:26px;display:flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;border-radius:16px;border:1px solid var(--line);background:rgba(22,27,31,.94);backdrop-filter:blur(6px);color:var(--ink)}
+.slopebar[hidden]{display:none}
+.sbtog{min-height:44px;padding:4px 12px;border-radius:12px;border:1px solid var(--line);background:#232a30;font-weight:600;font-size:13px}
+.sbtog[aria-pressed=false]{opacity:.6}
+.slopebar:has(.sbtog[aria-pressed=false]) .sbw{opacity:.4}
+.sbw{width:190px}.sbt{font-size:11.5px;color:var(--mut);margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbg{display:grid;grid-template-columns:repeat(4,1fr);height:7px;border-radius:4px;overflow:hidden}.sbg i.r{background:repeating-linear-gradient(90deg,#ff4f4f 0 5px,transparent 5px 8px)}
+.sbk{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
+.navon .slopebar{display:none}
 .hintbar[hidden]{display:none}
 </style>
 <canvas id="map" role="img" aria-label="Карта центру Тернополя з точками бар'єрів і маршрутом. Усе, що є на карті, продубльовано текстом у панелі."></canvas>
@@ -58,7 +67,7 @@ button{cursor:pointer}
 .navon .panel,.navon .zoom #zhome{display:none}
 .navon .zoom{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
 @media(min-width:761px){.navon .zoom{bottom:24px;right:max(14px,env(safe-area-inset-right))}}
-.navon .attr,.navon .mapchip{display:none}
+.navon .attr,.navon .mapchip,.navon .slopebar{display:none}
 </style>
 <div class="navtop" id="navTop" hidden><div class="arr" id="navArr" aria-hidden="true">↑</div><div><div class="d" id="navDist"></div><div class="t" id="navTxt"></div><div class="sl" id="navSlope" hidden></div></div></div>
 <div class="navbot" id="navBot" hidden><div class="rem"><b id="navRem"></b><span id="navEta"></span><span class="simtag" id="simTag" hidden>ДЕМО · рух імітується</span></div><button class="btn" id="navMute" aria-label="Вимкнути голосові підказки">🔊</button><button class="btn" id="navStop">Завершити</button></div>
@@ -147,7 +156,7 @@ ol.dir li .m{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nu
   </div>
 </aside>
 <div class="zoom"><button id="zin" aria-label="Наблизити карту">+</button><button id="zout" aria-label="Віддалити карту">−</button><button id="zhome" aria-label="Показати весь центр" style="font-size:15px"><span aria-hidden="true">⌂</span></button><button id="zloc" aria-label="Показати на карті, де я" style="font-size:17px"><span aria-hidden="true">📍</span></button></div>
-<button class="mapchip" id="slopeChip" aria-pressed="true" hidden><span class="ln" aria-hidden="true"></span>Круті вулиці</button>
+<div class="slopebar" id="slopeBar" role="group" hidden><button class="sbtog" id="slopeChip" aria-pressed="true">⛰ Ухили</button><div class="sbw"><div class="sbt" id="sbT">Ухил вулиці</div><div class="sbg" aria-hidden="true"><i style="background:#2fae96"></i><i style="background:#d77be0"></i><i style="background:#ff9c40"></i><i class="r"></i></div><div class="sbk" id="sbTicks" aria-hidden="true"></div></div></div>
 
 <style>
 .legend{display:grid;gap:6px;font-size:13.5px}
@@ -163,8 +172,13 @@ ul.list li button{width:100%;display:flex;gap:10px;align-items:center;text-align
 ul.list li button span.t{flex:1}
 .sw{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:10px;min-height:44px}
 .sw input{width:24px;height:24px;accent-color:var(--acc);flex:none}
+.rng{display:grid;grid-template-columns:62px 1fr 104px;align-items:center;gap:8px;min-height:44px;font-size:14px}
+.rng input{width:100%;accent-color:var(--acc);height:28px}.rng output{font-variant-numeric:tabular-nums;color:var(--ink);font-size:13.5px}
+.elev{margin-top:10px;background:#141a1e;border:1px solid var(--line);border-radius:12px;padding:8px 10px 6px}
+.elev svg{display:block;width:100%;height:70px}.elev .eh{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
 details.about summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
+details.about p.author{margin-top:14px;color:var(--ink);font-size:13px}
 .status{font-size:12.5px;color:var(--mut);margin-top:8px}
 </style>
 <div id="extras" hidden>
@@ -176,11 +190,21 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
       <div><span class="dot d-o">!</span>Оранжева зі знаком «!»: важко, потрібна допомога або є ризик падіння</div>
       <div><span class="dot d-r">✕</span>Червона з хрестиком: непрохідно, маршрут оминає це місце</div>
       <div><span class="dot unv"></span>Бліда з пунктиром: ще не перевірена (потрібні 2 підтвердження інших людей)</div>
-      <div><span class="ln sl1"></span>Тонкий фіолетовий пунктир: помітний ухил вулиці</div>
-      <div><span class="ln sl3"></span>Яскравий фіолетовий: дуже крутий ухил</div>
+      <div><span class="dot d-o tmp"></span>Ромб: тимчасова перешкода (ремонт, розкопка). Зникає сама через 14 днів, якщо ніхто не підтвердить, що вона ще є</div>
+      <div><span class="sq"></span>Квадратик: заклад з OpenStreetMap. Зелений: вхід доступний, жовтий: частково, червоний: недоступно, сірий: ще не оцінено</div>
+      <div><span class="ln" style="background:#2fae96"></span>Лінії вулиць: ухил для обраного профілю. Бірюзова: рівно, легко</div>
+      <div><span class="ln" style="background:#d77be0"></span>Рожева: помітний ухил, рухатися повільніше</div>
+      <div><span class="ln" style="background:#ff9c40"></span>Оранжева: крутий ухил, важко</div>
+      <div><span class="ln sl3r"></span>Червоний пунктир: занадто круто, маршрут оминає, якщо є інший шлях</div>
     </div>
+    <label class="sw"><input type="checkbox" id="placesChk" checked> 🏪 Показувати заклади (аптеки, кафе, установи)</label>
+    <p class="note" id="placesNote">Заклади з OpenStreetMap завантажуються…</p>
     <label class="sw"><input type="checkbox" id="terrainChk" checked> ⛰ Оминати круті підйоми і спуски в маршруті</label>
-    <label class="sw"><input type="checkbox" id="slopeChk" checked> Показувати круті вулиці на карті</label>
+    <label class="sw"><input type="checkbox" id="slopeChk" checked> Показувати ухили вулиць на карті</label>
+    <div class="lbl">Моя межа ухилу <span style="font-weight:400">(вище цієї межі маршрут оминає вулицю, якщо є інший шлях)</span></div>
+    <div class="rng"><label for="upMax">Підйом</label><input type="range" id="upMax" min="3" max="20" step="1" value="8"><output id="upOut" for="upMax">8%</output></div>
+    <div class="rng"><label for="dnMax">Спуск</label><input type="range" id="dnMax" min="3" max="20" step="1" value="10"><output id="dnOut" for="dnMax">10%</output></div>
+    <button class="linkbtn" id="slReset" hidden>Повернути межі для обраного профілю</button>
     <p class="note" id="terrainNote">Завантажую рельєф…</p>
     <div class="stats" aria-label="Кількість точок за складністю">
       <div><b id="sG">0</b><span>у нормі</span></div><div><b id="sY">0</b><span>незручно</span></div><div><b id="sO">0</b><span>важко</span></div><div><b id="sR">0</b><span>непрохідно</span></div>
@@ -199,8 +223,10 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
       <p>Межа «у нормі» спирається на ДБН В.2.2-40:2018 «Інклюзивність будівель і споруд» (ухил шляху ≤ 5%, ширина шляху ≥ 1,8 м тощо). Градація жовтий/оранжевий/червоний робоча, її потрібно звірити з актуальною редакцією норм і з користувачами.</p>
       <p>Для людей з порушенням зору маршрут продубльовано покроковим текстом, який можна прослухати. Старт і фініш можна обрати, ввівши назву вулиці.</p>
       <p>Нові точки бліді, доки їх не підтвердять двоє інших людей або координатор пілоту. Позначки «вже виправлено» бачить координатор, точка зникає після його перевірки.</p>
+      <p>Ремонти й розкопки позначаються як тимчасові перешкоди: вони зникають з карти самі, якщо 14 днів ніхто не підтвердив, що перешкода ще є. Так карта не захаращується старими позначками.</p>
       <p>Дані для міста (формат GeoJSON, відкривається в QGIS та інших ГІС):</p>
       <div class="row" id="exportRow"><button class="btn" id="dlGeo">⬇ Завантажити дані</button><button class="btn" id="copyGeo">Копіювати дані</button></div>
+      <p class="author">Автор проєкту: Аліна Кульчицька, 2026</p>
     </details>
   </div>
 </div>
@@ -217,7 +243,9 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
 .onb{background:linear-gradient(135deg,#1f2a33,#1a2026);border:1px solid #2f3c46;border-radius:16px;padding:14px;margin-bottom:12px}
 .onb ol{margin:6px 0 0;padding-left:20px;font-size:14px}.onb li{margin:4px 0}
 .ln{width:22px;height:5px;border-radius:3px;flex:none}
-.ln.sl1{height:0;border-top:2px dashed rgba(170,150,255,.75)}.ln.sl3{height:0;border-top:4px dashed #c9b8ff}
+.ln.sl3r{height:0;border-top:4px dashed #ff4f4f}
+.sq{width:13px;height:13px;border-radius:3px;flex:none;background:#3b454c;box-shadow:0 0 0 1.5px #9aa6ad;margin:0 1.5px}
+.dot.tmp{border-radius:3px;transform:rotate(45deg) scale(.9)}
 .dot.unv{background:transparent;box-shadow:none;border:2.5px dashed var(--o);opacity:.9}
 .photo{width:100%;border-radius:12px;margin-top:8px;display:block}
 .form label.photobtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:1px dashed #3a454d;border-radius:12px;background:#141a1e;font-weight:600;font-size:14.5px;color:var(--ink);cursor:pointer;margin-top:6px}
@@ -231,7 +259,7 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
 .pop h3{margin:0 0 4px;font-size:16px}
 .x{position:absolute;right:6px;top:6px;width:44px;height:44px;border-radius:10px;border:0;background:transparent;font-size:20px;color:var(--mut)}
 @media(min-width:761px){.pop{left:auto;right:76px;transform:none;bottom:24px}}
-@media(max-width:760px){.mapchip{left:10px;right:auto;bottom:calc(46vh + 10px)}body:has(.panel.open) .mapchip,body:has(#pop:not([hidden])) .mapchip{display:none}}
+@media(max-width:760px){.mapchip,.slopebar{left:10px;right:auto;bottom:calc(46vh + 10px)}body:has(.panel.open) .mapchip,body:has(#pop:not([hidden])) .mapchip,body:has(.panel.open) .slopebar,body:has(#pop:not([hidden])) .slopebar{display:none}.sbw{width:170px}}
 @media(max-width:760px){
   .panel{left:0;right:0;width:auto;top:auto;bottom:0;border-radius:20px 20px 0 0;max-height:46vh;padding-bottom:env(safe-area-inset-bottom);transition:max-height .25s}
   .panel.open{max-height:88vh}
@@ -244,7 +272,7 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
   .pop{left:0;right:0;bottom:0;transform:none;width:auto;border-radius:20px 20px 0 0;max-height:88vh;z-index:7;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
   .pop.formpop{max-height:62vh}
   .attr{bottom:auto;top:max(14px,env(safe-area-inset-top));left:10px;right:auto}
-  .hintbar{top:auto;left:50%;bottom:calc(46vh + 12px);max-width:calc(100vw - 24px)}
+  .hintbar{top:auto;left:50%;bottom:calc(46vh + 68px);max-width:calc(100vw - 24px)}
   body:has(.panel.open) .hintbar,body:has(#pop:not([hidden])) .hintbar{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 26px)}
   .navon .hintbar{top:auto;bottom:calc(92px + env(safe-area-inset-bottom))}
 }
@@ -252,7 +280,7 @@ details.about p{font-size:13.5px;color:var(--mut);margin:6px 0}
   .panel{left:0;top:0;bottom:0;right:auto;width:min(360px,48vw);max-height:none;border-radius:0 20px 20px 0}
   .panel.open{max-height:none}.sheetbtn{display:none!important}
   .hintbar{left:calc(50% + 24vw);bottom:12px;max-width:46vw}
-  .mapchip{left:calc(min(360px,48vw) + 10px);right:auto;top:10px;bottom:auto}
+  .mapchip,.slopebar{left:calc(min(360px,48vw) + 10px);right:auto;top:10px;bottom:auto}
   .attr{left:auto;right:10px;top:auto;bottom:6px}
 }
 </style>
@@ -271,7 +299,7 @@ const RULES={
  surface:{l:'Покриття',opts:{good:'Рівне',cobble:'Бруківка',broken:'Розбите'},norm:'тверде, рівне, неслизьке покриття',map:{good:{},cobble:{wheel:'o',stroller:'y',elder:'y'},broken:{wheel:'r',stroller:'o',vision:'o',elder:'o'}},say:'нерівне покриття'},
  tactile:{l:'Тактильна плитка',opts:{damaged:'Пошкоджена',missing:'Відсутня біля переходу'},norm:'перед переходом має бути попереджувальна тактильна смуга',map:{damaged:{vision:'y'},missing:{vision:'o'}},say:'немає тактильної плитки'},
  steps:{l:'Сходи без пандуса',opts:{yes:'Так'},norm:'поруч зі сходами має бути пандус або інший шлях для крісла',map:{yes:{wheel:'r',stroller:'o',vision:'y',elder:'y'}},say:'сходи без пандуса'},
- obstacle:{l:'Перешкода на шляху',opts:{car:'Припарковані авто',kiosk:'Кіоск / МАФ',pole:'Стовп / знак',other:'Інше'},norm:'шлях руху вільний від перешкод',map:{car:{wheel:'o',stroller:'o',vision:'o',elder:'y'},kiosk:{wheel:'y',stroller:'y',vision:'o',elder:'y'},pole:{wheel:'y',stroller:'y',vision:'o',elder:'g'},other:{wheel:'y',stroller:'y',vision:'y',elder:'y'}},say:'перешкода'}
+ obstacle:{l:'Перешкода на шляху',opts:{works:'Ремонт / розкопка (тимчасово)',car:'Припарковані авто',kiosk:'Кіоск / МАФ',pole:'Стовп / знак',other:'Інше'},norm:'шлях руху вільний від перешкод',map:{works:{wheel:'r',stroller:'o',vision:'o',elder:'o'},car:{wheel:'o',stroller:'o',vision:'o',elder:'y'},kiosk:{wheel:'y',stroller:'y',vision:'o',elder:'y'},pole:{wheel:'y',stroller:'y',vision:'o',elder:'g'},other:{wheel:'y',stroller:'y',vision:'y',elder:'y'}},say:'перешкода'}
 };
 const LV={g:0,y:1,o:2,r:3},LVN=['g','y','o','r'],COL={g:'#3fc480',y:'#ffd23f',o:'#ff8a2a',r:'#ff4f4f'},LNAME={g:'у нормі',y:'незручно',o:'важко',r:'непрохідно'};
 function level(p,prof){
@@ -287,6 +315,12 @@ const others=p=>Object.keys(p.confirms||{}).filter(k=>k!==p.author).length;
 const isVerified=p=>!!p.verified||others(p)>=2;
 // точку ховає лише координатор (resolved); позначки «виправлено» лише показуємо
 const isResolved=p=>!!p.resolved;
+// тимчасові перешкоди (ремонт): зникають самі, якщо 14 днів ніхто не підтвердив, що вони ще є
+const TEMP_DAYS=14,DAY=864e5;
+const isTemp=p=>p.type==='obstacle'&&p.value==='works';
+const tempUntil=p=>Math.max(p.created||0,p.lastConfirm||0)+TEMP_DAYS*DAY;
+const isExpired=p=>isTemp(p)&&!p.demo&&!!(p.created||p.lastConfirm)&&Date.now()>tempUntil(p);
+const fmtDay=t=>new Date(t).toLocaleDateString('uk-UA',{day:'numeric',month:'long'});
 const fixedCount=p=>Object.keys(p.fixedBy||{}).length;
 const cap=t=>t?t[0].toUpperCase()+t.slice(1):t;
 const $=id=>document.getElementById(id);
@@ -375,10 +409,39 @@ function buildDemo(){
   const on=f=>alt.nodes[Math.max(1,Math.min(alt.nodes.length-2,Math.round(alt.nodes.length*f)))];
   const mk=(n,id,type,value,extra)=>Object.assign({id:'demo'+id,type,value:String(value),note:'Демо, вигадана точка',demo:1,verified:1,confirms:{}},ll(n),extra||{});
   demoPts=[mk(red,1,'curb',12),mk(on(.35),2,'ramp',7,{est:1}),mk(on(.6),3,'hole',2.5,{verified:0,est:1}),mk(on(.85),4,'tactile','missing')];
+  // демо ремонту: на найкоротшому (вже заблокованому) шляху, подалі від обходу, щоб не змінити демо-маршрут
+  let wk=-1,wd=0;for(const n of base.nodes){const da=Math.min(...alt.nodes.map(m=>Math.hypot(X[m]-X[n],Y[m]-Y[n]))),dr=Math.hypot(X[n]-X[red],Y[n]-Y[red]);if(da>45&&dr>50&&da>wd){wd=da;wk=n;}}
+  if(wk>=0)demoPts.push(mk(wk,5,'obstacle','works',{note:'Демо, вигадана точка: ремонт тротуару'}));
   demo={a,b};
 }
 let demo=null;
-const allPts=()=>(showDemo?points.concat(demoPts):points).filter(p=>!isResolved(p));
+// ================= заклади з OpenStreetMap =================
+const PCAT={pharmacy:['💊','Аптека'],cafe:['☕','Кафе'],restaurant:['🍽','Ресторан'],fast_food:['🍔','Швидке харчування'],bank:['🏦','Банк'],hospital:['🏥','Лікарня'],clinic:['🏥','Поліклініка, клініка'],doctors:['🩺','Медичний кабінет'],dentist:['🦷','Стоматологія'],townhall:['🏛','Адмінбудівля'],government:['🏛','Державна установа'],courthouse:['🏛','Суд'],post_office:['✉','Пошта'],library:['📚','Бібліотека'],theatre:['🎭','Театр'],cinema:['🎬','Кінотеатр'],toilets:['🚻','Громадський туалет'],police:['👮','Поліція'],marketplace:['🛒','Ринок'],community_centre:['🏘','Громадський центр'],social_facility:['🤝','Соціальна установа'],arts_centre:['🎨','Мистецький центр'],place_of_worship:['⛪','Храм'],supermarket:['🛒','Супермаркет'],convenience:['🛒','Магазин'],mall:['🏬','Торговий центр'],department_store:['🏬','Універмаг'],chemist:['🧴','Магазин косметики й хімії'],museum:['🏛','Музей'],gallery:['🖼','Галерея'],hotel:['🏨','Готель'],information:['ℹ','Інформація для туристів'],station:['🚉','Вокзал'],college:['🎓','Коледж'],travel_agency:['✈','Турагенція']};
+const PST={yes:['g','Вхід доступний на кріслі колісному'],limited:['y','Частково доступно: є допомога або один бар\'єр'],no:['r','Недоступно на кріслі колісному']};
+let places=[],showPlaces=true;
+async function loadPlaces(){const fail=()=>{const n=$('placesNote');if(n)n.textContent='Заклади зараз не завантажились.';};try{const r=await fetch('places.json?v=1');if(!r.ok){fail();return;}const a=await r.json();
+  places=a.filter(x=>Array.isArray(x)&&isFinite(x[1])&&isFinite(x[2])).map(x=>({id:String(x[0]),lat:+x[1],lng:+x[2],cat:String(x[3]||''),name:String(x[4]||''),wc:PST[x[5]]?x[5]:'',twc:String(x[6]||''),addr:String(x[7]||'')}));
+  const rated=places.filter(p=>p.wc).length;const n=$('placesNote');if(n)n.textContent=`Закладів з OpenStreetMap: ${places.length}, доступність входу відома для ${rated}. Сірі ще ніхто не оцінив.`;draw();}catch(e){fail();}}
+const placeName=p=>p.name||(PCAT[p.cat]||['','Заклад'])[1];
+function hitPlace(px,py,R){if(!showPlaces||view.s<0.6)return null;let hit=null,hd=R;for(const p of places){if(!p.wc&&view.s<1.3)continue;const[x,y]=toXY(p.lat,p.lng);const d=Math.hypot(sx(x)-px,sy(y)-py);if(d<hd){hd=d;hit=p;}}return hit;}
+function showPlace(p){
+  pop.replaceChildren();const x=el('button','x','×');x.setAttribute('aria-label','Закрити');x.onclick=closePop;
+  const c=PCAT[p.cat]||['📍','Заклад'];const h=el('h3',null,placeName(p));h.id='popT';
+  const t=el('div','tags');t.append(el('span','tag',c[0]+' '+c[1]));
+  if(p.wc){const st=PST[p.wc];t.append(el('span','tag '+st[0],st[1]));}else t.append(el('span','tag','Доступність невідома'));
+  if(p.twc==='yes')t.append(el('span','tag g','♿ є доступний туалет'));
+  pop.append(x,h,t);
+  if(p.addr)pop.append(el('p','note',p.addr));
+  pop.append(el('p','note',p.wc?'Дані про вхід з OpenStreetMap, їх додали волонтери. Якщо щось змінилося, виправте в OpenStreetMap або Wheelmap.':'Ще ніхто не позначив, чи можна сюди потрапити на кріслі колісному чи з візком. Знаєте, як там із входом? Позначте це у Wheelmap: дані потраплять в OpenStreetMap і з часом з\'являться тут.'));
+  const m=/^n(\d+)$/.exec(p.id);const row0=el('div','row');
+  if(m){const a=el('a','btn','Wheelmap ↗');a.href='https://wheelmap.org/nodes/'+m[1];a.target='_blank';a.rel='noopener';row0.append(a);}
+  const tp={n:'node',w:'way',r:'relation'}[p.id[0]];if(tp){const a=el('a','btn','OpenStreetMap ↗');a.href=`https://www.openstreetmap.org/${tp}/${p.id.slice(1)}`;a.target='_blank';a.rel='noopener';row0.append(a);}
+  pop.append(row0);
+  if(mode==='route'&&!nav&&!navStarting){const n=nearestNode(...toXY(p.lat,p.lng));if(n>=0){const go=el('button','btn pri',A==null?'Почати маршрут звідси (А)':B==null?'Прокласти маршрут сюди (Б)':'Новий маршрут звідси (А)');
+    go.onclick=()=>{closePop();const slot=A!=null&&B==null?'B':'A';setAB(n);if(slot==='A')labA=placeName(p);else labB=placeName(p);updateAB();};const r2=el('div','row');r2.append(go);pop.append(r2);}}
+  pop.append(el('p','note','Дані: © учасники OpenStreetMap (ODbL).'));
+  openPop();}
+const allPts=()=>(showDemo?points.concat(demoPts):points).filter(p=>!isResolved(p)&&!isExpired(p));
 
 // ================= малювання =================
 function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;draw();}
@@ -406,8 +469,8 @@ function paint(){
   ctx.strokeStyle='#7d8d98';ctx.lineWidth=Math.max(px(1.3),1.7);ctx.stroke(R.foot);
   ctx.setLineDash([px(2),px(3)]);ctx.strokeStyle='#a8946c';ctx.lineWidth=Math.max(px(2.2),2.5);ctx.stroke(R.steps);ctx.setLineDash([]);
   // ухили: окрема фіолетова гама і пунктир, щоб не плутати з кольоровими точками бар'єрів
-  if(slopeLayer&&showSlopes){const sc=['rgba(160,140,255,.6)','rgba(178,160,255,.85)','#d2c4ff'],lw=[1.6,2.4,3.2];
-    slopeLayer.forEach((pp,i)=>{ctx.setLineDash([px(6),px(4)]);ctx.strokeStyle=sc[i];ctx.lineWidth=px(lw[i]);ctx.stroke(pp);});ctx.setLineDash([]);}
+  if(slopeLayer&&showSlopes){const lw=[2,2.8,3.4,3.6],mn=[1.6,2.4,3,3.2];
+    slopeLayer.forEach((pp,i)=>{if(i===0&&s<0.3)return;ctx.globalAlpha=i===0?.75:1;if(i===3)ctx.setLineDash([px(5),px(4)]);ctx.strokeStyle=SCOL[i];ctx.lineWidth=Math.max(px(lw[i]),mn[i]);ctx.stroke(pp);ctx.setLineDash([]);});ctx.globalAlpha=1;}
   // маршрут
   if(route){
     if(route.base){ctx.setLineDash([px(4),px(7)]);ctx.strokeStyle='rgba(200,210,216,.55)';ctx.lineWidth=px(4);ctx.stroke(route.basePath);ctx.setLineDash([]);}
@@ -422,10 +485,16 @@ function paint(){
       const w=ctx.measureText(L.t).width;if(!L.water&&L.pr<3&&w>(L.len||0)*s*3)continue;const bx=[x-w/2-6,y-10,x+w/2+6,y+10];
       if(boxes.some(b=>!(bx[2]<b[0]||bx[0]>b[2]||bx[3]<b[1]||bx[1]>b[3])))continue;boxes.push(bx);
       ctx.save();ctx.translate(x,y);ctx.rotate(-L.a);ctx.lineWidth=3.5;ctx.strokeStyle='#0e1214';ctx.fillStyle=L.water?'#6fa8c8':'#a7b2b8';if(L.water)ctx.font='italic 500 13px Onest,system-ui,sans-serif';ctx.strokeText(L.t,0,0);ctx.fillText(L.t,0,0);ctx.restore();ctx.font='500 12px Onest,system-ui,sans-serif';}}
+  // заклади: квадратики під точками бар'єрів; сірі (не оцінені) лише при наближенні
+  if(showPlaces&&places.length&&s>=0.6){const big=s>=1.7;ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const p of places){if(!p.wc&&s<1.3)continue;const[x,y]=toXY(p.lat,p.lng),X1=sx(x),Y1=sy(y);if(X1<-20||X1>W+20||Y1<-20||Y1>H+20)continue;
+      const z=big?9:p.wc?5.5:4;ctx.beginPath();ctx.roundRect?ctx.roundRect(X1-z,Y1-z,2*z,2*z,big?4:2):ctx.rect(X1-z,Y1-z,2*z,2*z);
+      ctx.fillStyle=p.wc?COL[PST[p.wc][0]]:'#3b454c';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=p.wc?'#0e1214':'#9aa6ad';ctx.stroke();
+      if(big){ctx.font='11px system-ui,sans-serif';ctx.fillText((PCAT[p.cat]||['•'])[0],X1,Y1+.5);}}}
   // бар'єри
   const pts=allPts();const r=s>1.2?8:s>0.5?6.5:5;
   for(const p of pts){const[x,y]=toXY(p.lat,p.lng),X1=sx(x),Y1=sy(y);if(X1<-20||X1>W+20||Y1<-20||Y1>H+20)continue;const lv=level(p,prof);
-    const ver=isVerified(p),rr=r+(lv==='r'?2:0);ctx.beginPath();ctx.arc(X1,Y1,rr,0,7);
+    const ver=isVerified(p),tmp=isTemp(p),rr=r+(lv==='r'?2:0)+(tmp?1.5:0);ctx.beginPath();if(tmp){ctx.moveTo(X1,Y1-rr);ctx.lineTo(X1+rr,Y1);ctx.lineTo(X1,Y1+rr);ctx.lineTo(X1-rr,Y1);ctx.closePath();}else ctx.arc(X1,Y1,rr,0,7);
     if(ver){ctx.fillStyle=COL[lv];ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#0e1214';ctx.stroke();}
     else{ctx.globalAlpha=.32;ctx.fillStyle=COL[lv];ctx.fill();ctx.globalAlpha=1;ctx.lineWidth=2.5;ctx.strokeStyle=COL[lv];ctx.setLineDash([3,2.5]);ctx.stroke();ctx.setLineDash([]);}
     if(p.demo&&s>0.9){ctx.font='600 10px Onest,sans-serif';ctx.fillStyle='#c9d1d6';ctx.textAlign='center';ctx.fillText('демо',X1,Y1-rr-7);}
@@ -459,13 +528,14 @@ function hitPoint(px,py,R){let hit=null,hd=R;for(const p of allPts()){const[x,y]
 function tap(px,py){
   if(!D)return;
   // під час навігації карта лише відкриває картку бар'єру, маршрут не змінюється
-  if(nav||navStarting){const hit=hitPoint(px,py,22);if(hit)showPoint(hit);return;}
+  if(nav||navStarting){const hit=hitPoint(px,py,22);if(hit)showPoint(hit);else{const ph=hitPlace(px,py,14);if(ph)showPlace(ph);}return;}
   const x=wx(px),y=wy(py);
   if(mode==='add'){openForm(x,y);return;}
   // поки обираємо А чи Б, точку відкриваємо лише при влучанні прямо в кружечок; інакше ставимо А/Б
   const picking=A==null||B==null;
   const hit=hitPoint(px,py,picking?9:18);
   if(hit){showPoint(hit);return;}
+  const ph=hitPlace(px,py,picking?9:14);if(ph){showPlace(ph);return;}
   const n=nearestNode(x,y);if(n<0){hint('Тут немає доріжок пілотної зони, оберіть місце ближче до вулиці',2600);return;}
   setAB(n);
 }
@@ -477,7 +547,13 @@ let G=null,terrainOn=true,slopeLayer=null,slopeProf=null;
 // пороги ухилу вулиці, %: [жовтий від, оранжевий від, червоний від] окремо вгору і вниз
 const SLOPE={wheel:{up:[5,8,10],dn:[6,9,12]},stroller:{up:[7,10,14],dn:[8,12,16]},elder:{up:[5,8,11],dn:[6,9,12]},vision:{up:[12,99,99],dn:[10,99,99]}};
 const SPEN={g:1,y:1.4,o:2.5,r:6};
-function slopeLevelFor(g,pr){if(pr==='all')return Math.max(...PK.map(k=>slopeLevelFor(g,k)));const t=SLOPE[pr][g>=0?'up':'dn'],a=Math.abs(g);return a>=t[2]?3:a>=t[1]?2:a>=t[0]?1:0;}
+// власна межа людини (повзунки): вона замінює пороги профілю; вище межі маршрут оминає ділянку
+let slopeCustom=null;try{const v=JSON.parse(localStorage.getItem('dt_slope')||'null');if(v&&v.up>0&&v.dn>0)slopeCustom={up:+v.up,dn:+v.dn};}catch(e){}
+const fromMax=v=>{v=Math.max(3,v);const t1=Math.min(v-1,Math.round(v*0.8)),t0=Math.max(1,Math.min(t1-1,Math.round(v*0.55)));return[t0,t1,v];};
+function slopeT(pr,dir){if(slopeCustom)return fromMax(slopeCustom[dir]);if(pr==='all'){const ks=PK.filter(k=>k!=='vision');return[0,1,2].map(i=>Math.min(...ks.map(k=>SLOPE[k][dir][i])));}return SLOPE[pr][dir];}
+function slopeLevelFor(g,pr){const t=slopeT(pr,g>=0?'up':'dn'),a=Math.abs(g);return a>=t[2]?3:a>=t[1]?2:a>=t[0]?1:0;}
+// для карти без напрямку: гірший із двох (підйом чи спуск)
+const slopeLevelAny=(g,pr)=>Math.max(slopeLevelFor(Math.abs(g),pr),slopeLevelFor(-Math.abs(g),pr));
 function gradeDir(e,u){const E=edges[e];return E.a===u?G[e]:-G[e];}
 async function loadTerrain(){
   try{
@@ -498,16 +574,26 @@ async function loadTerrain(){
     // ухил рахуємо на базі 120 м уздовж напрямку відрізка: так видно лише тривалі підйоми
     edges.forEach((e,i)=>{const ux=(X[e.b]-X[e.a])/(e.len||1),uy=(Y[e.b]-Y[e.a])/(e.len||1),mx=(X[e.a]+X[e.b])/2,my=(Y[e.a]+Y[e.b])/2;
       const g=(sm(mx+ux*60,my+uy*60)-sm(mx-ux*60,my-uy*60))/120;G[i]=isFinite(g)?Math.max(-0.25,Math.min(0.25,g))*100:0;});
-    buildSlopeLayer();$('slopeChip').hidden=false;
+    buildSlopeLayer();updateSlopeUI();
     $('terrainNote').textContent='Рельєф: супутникові дані висот (точність близько 30 м). Короткі круті місця все одно варто позначати точками.';
     if(A!=null&&B!=null&&!nav)compute();else draw();
-  }catch(err){G=null;$('terrainNote').textContent='Рельєф зараз недоступний, маршрути без урахування ухилів.';}
+  }catch(err){G=null;$('terrainNote').textContent='Рельєф зараз недоступний, маршрути без урахування ухилів.';updateSlopeUI();}
 }
 // шар ухилів для обраного профілю (для «Усі групи» найсуворіші пороги)
-function buildSlopeLayer(){if(!G){slopeLayer=null;return;}if(slopeProf===prof&&slopeLayer)return;slopeProf=prof;
-  const L=[new Path2D(),new Path2D(),new Path2D()];
-  edges.forEach((e,i)=>{if(e.st)return;const l=slopeLevelFor(Math.abs(G[i]),prof);if(l){L[l-1].moveTo(X[e.a],Y[e.a]);L[l-1].lineTo(X[e.b],Y[e.b]);}});
-  slopeLayer=L;}
+function buildSlopeLayer(){if(!G){slopeLayer=null;return;}const key=prof+'|'+JSON.stringify(slopeCustom);if(slopeProf===key&&slopeLayer)return;slopeProf=key;
+  const L=[new Path2D(),new Path2D(),new Path2D(),new Path2D()];
+  edges.forEach((e,i)=>{if(e.st)return;const l=slopeLevelAny(G[i],prof);L[l].moveTo(X[e.a],Y[e.a]);L[l].lineTo(X[e.b],Y[e.b]);});
+  slopeLayer=L;updateSlopeUI();}
+// кольори ухилів, як в AccessMap (Сіетл): рівно, повільніше, важко, не подолати
+const SCOL=['#2fae96','#d77be0','#ff9c40','#ff4f4f'],SNAME=['легко','повільніше','важко','не подолати'];
+function updateSlopeUI(){const bar=$('slopeBar');if(!bar)return;
+  for(const w of ['up','dn']){const i=$(w==='up'?'upMax':'dnMax');if(!i)continue;const v=slopeCustom?slopeCustom[w]:slopeT(prof,w)[2];i.value=Math.min(+i.max,v);i.disabled=!G;$(w==='up'?'upOut':'dnOut').textContent=(v>=99?'без межі':v+'%');}
+  const rs=$('slReset');if(rs)rs.hidden=!slopeCustom;
+  bar.hidden=!G;if(!G)return;
+  const t=slopeT(prof,'up'),d=slopeT(prof,'dn');const tk=v=>v>=99?'—':String(v);
+  $('sbT').textContent=slopeCustom?'Ухил вулиці · моя межа':'Ухил вулиці · '+PROFILES[prof].n.toLowerCase();
+  $('sbTicks').replaceChildren(...['0',tk(t[0]),tk(t[1]),t[2]>=99?'без межі':t[2]+'%'].map(v=>el('span',null,v)));
+  bar.setAttribute('aria-label',t[1]>=99?`Шкала ухилу: до ${t[0]}% легко, крутіше повільніше; непрохідних ухилів для цього профілю немає.`:`Шкала ухилу для підйому: до ${t[0]}% легко, ${t[0]}–${t[1]}% повільніше, ${t[1]}–${t[2]}% важко, від ${t[2]}% не подолати.${d[2]<99?` Для спуску межа ${d[2]}%.`:''}`);}
 
 // ================= маршрут =================
 const PEN={g:1,y:1.6,o:4,r:Infinity};
@@ -561,7 +647,7 @@ function compute(){
   }
   route={path:pathOf(r.nodes),base:null,r};
   // профіль ухилів уздовж маршруту
-  let climb=0,steep=null;if(G){r.es.forEach((e,i)=>{const g=gradeDir(e,r.nodes[i]);if(g>0)climb+=g/100*edges[e].len;const l=slopeLevelFor(g,prof);if(l&&(!steep||Math.abs(g)>Math.abs(steep.g)))steep={g,e};});}
+  let climb=0,upMx=0,dnMx=0;const prof3=[];if(G){let z=0,dd=0;prof3.push([0,0,0]);r.es.forEach((e,i)=>{const g=gradeDir(e,r.nodes[i]);const L=edges[e].len;if(g>0)climb+=g/100*L;if(g>upMx)upMx=g;if(-g>dnMx)dnMx=-g;z+=g/100*L;dd+=L;prof3.push([dd,z,slopeLevelFor(g,prof)]);});}
   const detour=base?r.len-base.len:0;if(base&&detour>8){route.base=1;route.basePath=pathOf(base.nodes);}
   const mins=Math.max(1,Math.round(r.len/1000/PROFILES[prof].v*60));
   const t=el('div','big');t.append(el('b',null,fmtM(r.len)),el('small',null,`≈ ${mins} хв · ${PROFILES[prof].n.toLowerCase()}`));box.append(t);
@@ -575,8 +661,10 @@ function compute(){
   if(cnt.y)tags.append(el('span','tag y',`Незручних місць: ${cnt.y}`));if(cnt.o)tags.append(el('span','tag o',`! Важких місць: ${cnt.o}`));
   if(base&&detour>8)tags.append(el('span','tag',`Обхід +${fmtM(detour)}`));
   if(G&&climb>=5)tags.append(el('span','tag',`Набір висоти ~${Math.round(climb)} м`));
-  if(steep)tags.append(el('span','tag '+LVN[slopeLevelFor(steep.g,prof)],`⛰ Найкрутіший ${steep.g>0?'підйом':'спуск'}: ${Math.round(Math.abs(steep.g))}%`));
+  if(G&&upMx>=2)tags.append(el('span','tag '+LVN[slopeLevelFor(upMx,prof)],`⬈ Найкрутіший підйом: ${Math.round(upMx)}%`));
+  if(G&&dnMx>=2)tags.append(el('span','tag '+LVN[slopeLevelFor(-dnMx,prof)],`⬊ Найкрутіший спуск: ${Math.round(dnMx)}%`));
   box.append(tags);
+  if(G&&r.len>=60&&prof3.length>2)box.append(elevChart(prof3,r.len));
   if(flatR&&r.len-flatR.len>8){
     let worst=null;flatR.es.forEach((e,i)=>{const g=gradeDir(e,flatR.nodes[i]);const l=slopeLevelFor(g,prof);if(l&&(!worst||l>worst.l||(l===worst.l&&Math.abs(g)>Math.abs(worst.g))))worst={g,e,l};});
     const where=worst?wayName(worst.e):'';
@@ -594,6 +682,15 @@ function compute(){
   if(!nav&&sum!==lastRouteSay)announce(sum);lastRouteSay=sum;
   draw();
 }
+// графік висоти вздовж маршруту (приблизний, з супутникових даних), відрізки кольором ухилу
+function elevChart(pts,len){const zs=pts.map(p=>p[1]),z0=Math.min(...zs),z1=Math.max(...zs),rng=Math.max(z1-z0,4),Wd=300,Hd=64;
+  const X2=d=>d/len*Wd,Y2=z=>Hd-4-(z-z0)/rng*(Hd-12);const NS='http://www.w3.org/2000/svg';const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox',`0 0 ${Wd} ${Hd}`);svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+  const area=document.createElementNS(NS,'path');area.setAttribute('d','M0,'+Hd+' '+pts.map(p=>`L${X2(p[0]).toFixed(1)},${Y2(p[1]).toFixed(1)}`).join(' ')+` L${Wd},${Hd} Z`);area.setAttribute('fill','rgba(47,174,150,.14)');svg.append(area);
+  for(let i=1;i<pts.length;i++){const l=document.createElementNS(NS,'line');l.setAttribute('x1',X2(pts[i-1][0]));l.setAttribute('y1',Y2(pts[i-1][1]));l.setAttribute('x2',X2(pts[i][0]));l.setAttribute('y2',Y2(pts[i][1]));l.setAttribute('stroke',SCOL[pts[i][2]]);l.setAttribute('stroke-width','2.5');l.setAttribute('stroke-linecap','round');l.setAttribute('vector-effect','non-scaling-stroke');svg.append(l);}
+  const w=el('div','elev');const end=zs[zs.length-1];
+  w.append(el('div','eh',''),svg);w.firstChild.append(el('span',null,'Профіль висоти (приблизно)'),el('span',null,`перепад ${Math.round(z1-z0)} м`));
+  const ft=el('div','eh');ft.append(el('span',null,'А'),el('span',null,`${end>=0?'+':''}${Math.round(end)} м до Б · ${fmtM(len)}`),el('span',null,'Б'));w.append(ft);
+  w.setAttribute('role','img');w.setAttribute('aria-label',`Профіль висоти маршруту: перепад близько ${Math.round(z1-z0)} метрів, кінець ${end>=0?'вище':'нижче'} старту на ${Math.abs(Math.round(end))} м.`);return w;}
 const fmtM=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' км':Math.round(m/5)*5+' м';
 function bearing(a,b){return Math.atan2(X[b]-X[a],Y[b]-Y[a])*180/Math.PI;}
 function turnWord(d){d=((d+540)%360)-180;const a=Math.abs(d);if(a<25)return['прямо','↑'];if(a<60)return[d>0?'трохи праворуч':'трохи ліворуч',d>0?'↗':'↖'];if(a<150)return[d>0?'праворуч':'ліворуч',d>0?'→':'←'];return['розверніться','↓'];}
@@ -654,7 +751,9 @@ function showPoint(p){
   pop.replaceChildren();const x=el('button','x','×');x.setAttribute('aria-label','Закрити');x.onclick=closePop;
   const lv=level(p,prof),ver=isVerified(p);const h=el('h3',null,RULES[p.type].l);h.id='popT';
   const t=el('div','tags');t.append(el('span','tag '+lv,(lv==='r'?'✕ ':lv==='o'?'! ':'')+cap(LNAME[lv])+(prof!=='all'?' · '+PROFILES[prof].n.toLowerCase():'')),el('span','tag',desc(p)),el('span','tag'+(ver?' g':''),ver?'✓ перевірена':'неперевірена'));if(p.demo)t.append(el('span','tag','демо'));
+  if(isTemp(p))t.append(el('span','tag','🚧 тимчасово'));
   pop.append(x,h,t);
+  if(isTemp(p)&&!p.demo)pop.append(el('p','note',`Тимчасова перешкода. Зникне з карти ${fmtDay(tempUntil(p))}, якщо до того часу ніхто не підтвердить, що вона ще є. Кожне підтвердження продовжує термін на ${TEMP_DAYS} днів.`));
   if(!ver)pop.append(el('p','note',`Точка ще не перевірена: її підтвердили ${others(p)} з 2 потрібних людей. Поки точку не підтвердять, маршрут не забороняє це місце, а лише намагається його оминути.`));
   const fx=fixedCount(p);if(fx)pop.append(el('p','note',`${fx} ${fx===1?'людина каже':fx<5?'людини кажуть':'людей кажуть'}, що вже виправлено. Координатор пілоту перевірить і прибере точку.`));
   pop.append(el('p','note','Норма: '+RULES[p.type].norm+'.'));
@@ -665,7 +764,8 @@ function showPoint(p){
   if(!p.demo){
     const row=el('div','row');const msg=el('p','note');
     const act=(label,fn,cls)=>{const b=el('button','btn'+(cls?' '+cls:''),label);b.onclick=async()=>{b.disabled=true;try{await fn();closePop();hint('Дякуємо! Ваш голос враховано.',2000);}catch(e){b.disabled=false;msg.textContent='Не вдалося зберегти. Перевірте інтернет і спробуйте ще раз.';}};row.append(b);};
-    if(p.author!==DEV&&!(p.confirms||{})[DEV])act('✓ Підтверджую',()=>Store.vote(p.id,'confirm'),'pri');
+    if(isTemp(p)){const again=p.author===DEV||(p.confirms||{})[DEV];act('✓ Ще є',()=>again?Store.add({lat:p.lat,lng:p.lng,type:p.type,value:p.value,est:false,note:p.note||'',photo:p.photo||''},null):Store.vote(p.id,'confirm'),'pri');}
+    else if(p.author!==DEV&&!(p.confirms||{})[DEV])act('✓ Підтверджую',()=>Store.vote(p.id,'confirm'),'pri');
     if(!(p.fixedBy||{})[DEV])act('Вже виправлено',()=>Store.vote(p.id,'fixed'));
     if(!Store.remote&&p.author===DEV){act('Видалити',()=>Store.remove(p.id));}
     pop.append(row,msg);
@@ -745,7 +845,8 @@ function renderList(){
   for(const{p,l}of sorted){c[l]++;const li=el('li');const b=el('button');const ver=isVerified(p);
     const dot=el('span','dot '+(ver?'d-'+l:'unv'),ver&&l==='r'?'✕':ver&&l==='o'?'!':'');dot.setAttribute('aria-hidden','true');
     // складність словами, а не лише кольором
-    b.append(dot,el('span','t',`${cap(LNAME[l])}: ${RULES[p.type].l.toLowerCase()} · ${desc(p)}${ver?'':' · неперевірена'}${p.demo?' · демо':''}`));
+    if(isTemp(p))dot.classList.add('tmp');
+    b.append(dot,el('span','t',`${cap(LNAME[l])}: ${RULES[p.type].l.toLowerCase()} · ${desc(p)}${isTemp(p)&&!p.demo?' · до '+fmtDay(tempUntil(p)):''}${ver?'':' · неперевірена'}${p.demo?' · демо':''}`));
     b.onclick=()=>{const[x,y]=toXY(p.lat,p.lng);view.s=Math.max(view.s,1.6);view.cx=x;view.cy=y-(W<761?H*0.2/view.s:0);if(W>=761)view.cx-=200/view.s;clampView();draw();showPoint(p);};li.append(b);ul.append(li);}
   if(!pts.length)ul.append(el('li','note','Поки що жодної точки. Оберіть «+ Бар\'єр» і торкніться місця на карті.'));
   for(const k in c)$('s'+k.toUpperCase()).textContent=c[k];
@@ -791,7 +892,7 @@ $('miniGo').onclick=()=>startNav();
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden)closePop();});
 
 // ================= експорт =================
-function geojson(){return JSON.stringify({type:'FeatureCollection',features:points.filter(p=>!isResolved(p)).map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lng,p.lat]},properties:{type:p.type,type_label:RULES[p.type].l,value:p.value,estimated:!!p.est,note:p.note||'',created:p.created?new Date(p.created).toISOString().slice(0,10):'',verified:isVerified(p),confirmations:others(p),fixed_reports:fixedCount(p),level_all:level(p,'all'),level_wheel:level(p,'wheel'),level_stroller:level(p,'stroller'),level_vision:level(p,'vision'),level_elder:level(p,'elder')}}))});}
+function geojson(){return JSON.stringify({type:'FeatureCollection',features:points.filter(p=>!isResolved(p)&&!isExpired(p)).map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lng,p.lat]},properties:{type:p.type,type_label:RULES[p.type].l,value:p.value,estimated:!!p.est,note:p.note||'',created:p.created?new Date(p.created).toISOString().slice(0,10):'',verified:isVerified(p),confirmations:others(p),fixed_reports:fixedCount(p),temporary:isTemp(p),expires:isTemp(p)?new Date(tempUntil(p)).toISOString().slice(0,10):null,level_all:level(p,'all'),level_wheel:level(p,'wheel'),level_stroller:level(p,'stroller'),level_vision:level(p,'vision'),level_elder:level(p,'elder')}}))});}
 $('copyGeo').onclick=async()=>{try{await navigator.clipboard.writeText(geojson());$('copyGeo').textContent='Скопійовано ✓';}catch(e){$('copyGeo').textContent='Не вдалося скопіювати';}setTimeout(()=>$('copyGeo').textContent='Копіювати дані',2000);};
 $('dlGeo').hidden=false;$('dlGeo').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([geojson()],{type:'application/geo+json'}));a.download='dostupnyi-ternopil.geojson';document.body.append(a);a.click();a.remove();};
 
@@ -813,25 +914,32 @@ const Store={
       pts=await this.api('/rest/v1/barriers?select=*&resolved=eq.false&order=created_at.desc&limit=1000');pts=Array.isArray(pts)?pts:[];
       // голоси лише для завантажених точок, частинами, щоб не впертися в ліміт рядків і довжину адреси
       const ids=pts.map(v=>String(v.id)).filter(id=>/^[\w-]+$/.test(id));votes=[];
-      for(let i=0;i<ids.length;i+=80){const part=await this.api('/rest/v1/votes?select=point_id,device,kind&limit=1000&point_id=in.('+ids.slice(i,i+80).join(',')+')');if(Array.isArray(part))votes.push(...part);}
+      for(let i=0;i<ids.length;i+=80){const part=await this.api('/rest/v1/votes?select=point_id,device,kind,created_at&limit=1000&point_id=in.('+ids.slice(i,i+80).join(',')+')');if(Array.isArray(part))votes.push(...part);}
       pts=pts.map(v=>({id:String(v.id),lat:+v.lat,lng:+v.lng,type:String(v.type),value:String(v.value??''),est:!!v.est,note:String(v.note||''),photo:String(v.photo||''),created:Date.parse(v.created_at)||0,author:String(v.device||''),verified:!!v.verified,resolved:!!v.resolved}));}
     else{const d=this.local();pts=d.pts;votes=d.votes;}
     const by=new Map(pts.map(p=>[p.id,Object.assign(p,{confirms:{},fixedBy:{}})]));
-    for(const v of votes||[]){const p=by.get(String(v.point_id));if(!p)continue;(v.kind==='fixed'?p.fixedBy:p.confirms)[String(v.device)]=1;}
-    return pts.filter(p=>RULES[p.type]&&isFinite(p.lat)&&isFinite(p.lng));
+    for(const v of votes||[]){const p=by.get(String(v.point_id));if(!p)continue;(v.kind==='fixed'?p.fixedBy:p.confirms)[String(v.device)]=1;
+      if(v.kind==='confirm'){const t=typeof v.created_at==='number'?v.created_at:Date.parse(v.created_at)||0;if(t>(p.lastConfirm||0))p.lastConfirm=t;}}
+    const out=pts.filter(p=>RULES[p.type]&&isFinite(p.lat)&&isFinite(p.lng));
+    // тимчасові перешкоди в одному місці (до 15 м) вважаємо однією: показуємо найновішу, підтвердження і перевірку збираємо з усіх
+    const tmp=out.filter(isTemp).sort((a,b)=>(b.created||0)-(a.created||0)),gone=new Set();
+    for(let i=0;i<tmp.length;i++){const p=tmp[i];if(gone.has(p))continue;const[x,y]=toXY(p.lat,p.lng);
+      for(let j=i+1;j<tmp.length;j++){const q=tmp[j];if(gone.has(q))continue;const[x2,y2]=toXY(q.lat,q.lng);if(Math.hypot(x-x2,y-y2)>15)continue;
+        gone.add(q);p.lastConfirm=Math.max(p.lastConfirm||0,q.lastConfirm||0);if(isVerified(q))p.verified=true;if(!p.photo&&q.photo)p.photo=q.photo;Object.assign(p.confirms,q.confirms);if(q.author)p.confirms[q.author]=1;}}
+    return out.filter(p=>!gone.has(p));
   },
   async add(p,blob){
-    if(this.remote){let photo='';
+    if(this.remote){let photo=blob?'':(/^[\w.-]+$/.test(p.photo||'')?p.photo:'');
       if(blob){const name=`${Date.now()}-${Math.random().toString(36).slice(2,10)}.jpg`;await this.api('/storage/v1/object/photos/'+name,{method:'POST',body:blob,headers:{'Content-Type':'image/jpeg'}});photo=name;}
       await this.api('/rest/v1/barriers',{method:'POST',body:JSON.stringify(Object.assign({},p,{photo,device:DEV})),headers:{'Content-Type':'application/json',Prefer:'return=minimal'}});}
-    else{const d=this.local();let photo='';if(blob)photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob);});
+    else{const d=this.local();let photo=blob?'':(p.photo||'');if(blob)photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob);});
       d.pts.push(Object.assign({},p,{id:'l'+Date.now().toString(36),photo,created:Date.now(),author:DEV,verified:false,resolved:false}));
       try{this.saveLocal(d);}catch(e){d.pts[d.pts.length-1].photo='';this.saveLocal(d);}}
     await reload();
   },
   async vote(id,kind){
     if(this.remote)await this.api('/rest/v1/votes',{method:'POST',body:JSON.stringify({point_id:id,device:DEV,kind}),headers:{'Content-Type':'application/json',Prefer:'return=minimal'}});
-    else{const d=this.local();d.votes.push({point_id:id,device:DEV,kind});this.saveLocal(d);}
+    else{const d=this.local();d.votes.push({point_id:id,device:DEV,kind,created_at:Date.now()});this.saveLocal(d);}
     await reload();
   },
   async remove(id){const d=this.local();d.pts=d.pts.filter(p=>p.id!==id);this.saveLocal(d);await reload();},
@@ -840,7 +948,7 @@ const Store={
 // оновлення: запит, що прийшов під час іншого, не губиться (ще один прохід після поточного);
 // маршрут і список перебудовуємо лише коли дані справді змінились
 let loading=null,again=false,lastSig=null;
-const sigOf=ps=>JSON.stringify(ps.map(p=>[p.id,p.type,p.value,p.verified,p.resolved,p.photo,p.note,Object.keys(p.confirms).sort().join(),fixedCount(p)]));
+const sigOf=ps=>JSON.stringify(ps.map(p=>[p.id,p.type,p.value,p.verified,p.resolved,p.photo,p.note,Object.keys(p.confirms).sort().join(),fixedCount(p),p.lastConfirm||0,isExpired(p)]));
 function reload(){
   if(loading){again=true;return loading;}
   loading=(async()=>{let changed=false;
@@ -881,7 +989,12 @@ $('guideBtn').onclick=()=>{guide=!guide;$('guideBtn').setAttribute('aria-pressed
 let showSlopes=true;
 $('terrainChk').onchange=e=>{terrainOn=e.target.checked;if(A!=null&&B!=null&&!nav)compute();};
 const setSlopes=v=>{showSlopes=v;$('slopeChk').checked=v;$('slopeChip').setAttribute('aria-pressed',v);draw();};
+$('placesChk').onchange=e=>{showPlaces=e.target.checked;draw();};
 $('slopeChk').onchange=e=>setSlopes(e.target.checked);$('slopeChip').onclick=()=>setSlopes(!showSlopes);
+// повзунки власної межі ухилу
+let slT=0;const applySlope=()=>{try{slopeCustom?localStorage.setItem('dt_slope',JSON.stringify(slopeCustom)):localStorage.removeItem('dt_slope');}catch(e){}buildSlopeLayer();updateSlopeUI();clearTimeout(slT);slT=setTimeout(()=>{if(A!=null&&B!=null&&!nav)compute();else draw();},250);};
+for(const w of ['up','dn']){const i=$(w==='up'?'upMax':'dnMax');i.oninput=()=>{const cur=slopeCustom||{up:Math.min(20,slopeT(prof,'up')[2]),dn:Math.min(20,slopeT(prof,'dn')[2])};cur[w]=+i.value;slopeCustom=cur;applySlope();};}
+$('slReset').onclick=()=>{slopeCustom=null;applySlope();$('upMax').focus();};
 let nav=null,wake=null,muted=false,sim=null;
 // say: голос (якщо не вимкнено) + текст для екранного читача
 const say=(t,opt)=>{announce(t);if(!muted)speak(t,opt);};
@@ -989,7 +1102,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&nav&&(!wa
 // ================= старт =================
 addEventListener('resize',resize);resize();
 updateAB();renderList();
-loadMap().then(()=>{renderList();reload();loadTerrain();}).catch(()=>hint('Не вдалося завантажити карту. Оновіть сторінку.'));
+loadMap().then(()=>{renderList();reload();loadTerrain();loadPlaces();}).catch(()=>hint('Не вдалося завантажити карту. Оновіть сторінку.'));
 }
 </script>
 </body>
